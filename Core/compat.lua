@@ -422,6 +422,10 @@ compat.features = {
         -- Equipment sets were added in Mists of Pandaria.
         equipmentSets = compat.isMainline or compat.isMists,
     },
+    weaponSkills = {
+        -- Individual weapon skills were removed in Cataclysm.
+        available = compat.isClassicEra or compat.isTBC or compat.isForever,
+    },
 }
 
 -- AceGUI CheckBox calls the FrameXML helper SetDesaturation(texture, desat).

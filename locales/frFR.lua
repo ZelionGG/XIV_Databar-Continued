@@ -241,6 +241,13 @@ L["PROGRESS"] = "Progression"
 L["RANK"] = "Rang"
 L["PARAGON"] = "Parangon"
 
+-- Weapon skills
+L["WEAPON_SKILLS"] = "Compétences d'armes"
+L["EQUIPPED_WEAPON"] = "Arme équipée"
+L["SHOW_LAST_WEAPON_SKILL"] = "Suivre la dernière compétence d'arme augmentée"
+L["TRACKED_WEAPON_SKILL"] = "Compétence suivie"
+L["CLASS_COLOR_WEAPON_SKILLS"] = "Utiliser la couleur de classe pour la barre de compétences d'armes"
+
 -- Tradeskills
 L["USE_CLASS_COLORS"] = "Utiliser les couleurs de classe"
 L["USE_INTERACTIVE_TOOLTIP"] = "Utiliser l'infobulle interactive"

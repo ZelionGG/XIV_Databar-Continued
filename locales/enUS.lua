@@ -243,6 +243,13 @@ L["PROGRESS"] = "Progress"
 L["RANK"] = "Rank"
 L["PARAGON"] = "Paragon"
 
+-- Weapon skills
+L["WEAPON_SKILLS"] = "Weapon Skills"
+L["EQUIPPED_WEAPON"] = "Equipped Weapon"
+L["SHOW_LAST_WEAPON_SKILL"] = "Show Last Increased Weapon Skill"
+L["TRACKED_WEAPON_SKILL"] = "Tracked Weapon Skill"
+L["CLASS_COLOR_WEAPON_SKILLS"] = "Use Class Color for Weapon Skills Bar"
+
 -- Tradeskills
 L["USE_CLASS_COLORS"] = "Use Class Colors"
 L["USE_INTERACTIVE_TOOLTIP"] = "Use Interactive Tooltip"

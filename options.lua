@@ -56,6 +56,7 @@ XIVBar.defaults = {
 
 XIVBar.freePlacementFrameMap = {
     armor = "armorFrame",
+    weaponSkills = "weaponSkillFrame",
     clock = "clockFrame",
     currency = "currencyFrame",
     gold = "goldFrame",
@@ -1680,6 +1681,13 @@ function XIVBar:GetModulesPositionningOptions()
                     if not self.db.profile.general.enableFreePlacement then return true end
                     local mod = self.db.profile.modules[currentModuleKey]
                     return mod ~= nil and mod.enabled == false
+                end,
+                hidden = function()
+                    local mod = currentModuleMeta.module
+                    if mod and mod.IsFeatureAvailable then
+                        return not mod:IsFeatureAvailable()
+                    end
+                    return false
                 end,
                 args = {
                     anchorPoint = {
