@@ -11,6 +11,16 @@ local function SupportsMagePorts()
         and xb.constants.playerClass == 'MAGE'
 end
 
+local function SupportsSecondaryPorts()
+    return compat.features and compat.features.travel and compat.features.travel.secondaryPorts
+end
+
+-- Era and Forever only have these class teleports. Order halls stay in Core travel.
+local CLASS_PORT_SPELL = {
+    DRUID = 18960, -- Teleport: Moonglade
+    SHAMAN = 556, -- Astral Recall
+}
+
 -- Classic Era still has the item globals. Forever 1.60.1 only exposes C_Item.
 local function IsUsableItemCompat(itemID)
     if IsUsableItem then
@@ -71,6 +81,10 @@ function TravelModule:OnDisable()
         self.mageTooltipTimer:Cancel()
         self.mageTooltipTimer = nil
     end
+    if self.portTooltipTimer then
+        self.portTooltipTimer:Cancel()
+        self.portTooltipTimer = nil
+    end
     if self.hearthTooltipTimer then
         self.hearthTooltipTimer:Cancel()
         self.hearthTooltipTimer = nil
@@ -87,6 +101,11 @@ function TravelModule:CreateFrames()
                         CreateFrame('BUTTON', 'mageButton', self.hearthFrame, 'SecureActionButtonTemplate')
     self.mageIcon = self.mageIcon or self.mageButton:CreateTexture(nil, 'OVERLAY')
     self.mageText = self.mageText or self.mageButton:CreateFontString(nil, 'OVERLAY')
+
+    self.portButton = self.portButton or
+                        CreateFrame('BUTTON', 'portButton', self.hearthFrame, 'SecureActionButtonTemplate')
+    self.portIcon = self.portIcon or self.portButton:CreateTexture(nil, 'OVERLAY')
+    self.portText = self.portText or self.portButton:CreateFontString(nil, 'OVERLAY')
 
     local magePopupTemplate
     if TooltipBackdropTemplateMixin then
@@ -189,6 +208,26 @@ function TravelModule:RegisterFrameEvents()
         end
         GameTooltip:Hide()
     end)
+
+    self.portButton:EnableMouse(true)
+    self.portButton:RegisterForClicks("AnyUp", "AnyDown")
+    self.portButton:SetAttribute('*type1', 'macro')
+
+    self.portButton:SetScript('OnEnter', function()
+        self:SetPortColor()
+        if not InCombatLockdown() then
+            self:ShowPortTooltip()
+        end
+    end)
+
+    self.portButton:SetScript('OnLeave', function()
+        self:SetPortColor()
+        if self.portTooltipTimer then
+            self.portTooltipTimer:Cancel()
+            self.portTooltipTimer = nil
+        end
+        GameTooltip:Hide()
+    end)
 end
 
 function TravelModule:FormatCooldown(cdTime)
@@ -213,6 +252,23 @@ function TravelModule:GetFavoriteMageSpell()
     return xb.MagePortals:GetFirstKnown()
 end
 
+local function PaintSpellButton(button, text, icon, spell, hideText, db)
+    if button:IsMouseOver() then
+        text:SetTextColor(unpack(xb:HoverColors()))
+        if hideText then
+            icon:SetVertexColor(unpack(xb:HoverColors()))
+        end
+    elseif spell then
+        icon:SetVertexColor(xb:GetColor('normal'))
+        text:SetTextColor(xb:GetColor('normal'))
+    else
+        icon:SetVertexColor(db.color.inactive.r, db.color.inactive.g,
+                            db.color.inactive.b, db.color.inactive.a)
+        text:SetTextColor(db.color.inactive.r, db.color.inactive.g,
+                          db.color.inactive.b, db.color.inactive.a)
+    end
+end
+
 function TravelModule:SetMageColor()
     if InCombatLockdown() then return end
     if not self.mageButton then return end
@@ -222,21 +278,7 @@ function TravelModule:SetMageColor()
     if spell then
         self.mageButton:SetAttribute("macrotext", "/cast " .. spell.name)
     end
-
-    if self.mageButton:IsMouseOver() then
-        self.mageText:SetTextColor(unpack(xb:HoverColors()))
-        if db.hideMagePortText then
-            self.mageIcon:SetVertexColor(unpack(xb:HoverColors()))
-        end
-    elseif spell then
-        self.mageIcon:SetVertexColor(xb:GetColor('normal'))
-        self.mageText:SetTextColor(xb:GetColor('normal'))
-    else
-        self.mageIcon:SetVertexColor(db.color.inactive.r, db.color.inactive.g,
-                                     db.color.inactive.b, db.color.inactive.a)
-        self.mageText:SetTextColor(db.color.inactive.r, db.color.inactive.g,
-                                   db.color.inactive.b, db.color.inactive.a)
-    end
+    PaintSpellButton(self.mageButton, self.mageText, self.mageIcon, spell, db.hideMagePortText, db)
 end
 
 function TravelModule:CreateMagePopup()
@@ -404,6 +446,20 @@ function TravelModule:CreateMagePopup()
     self.magePopup:SetSize(popupWidth, popupHeight + xb.constants.popupPadding)
 end
 
+local function KeepTooltipOpen(holder, timerField, keepOpen, refresh)
+    if holder[timerField] then
+        return
+    end
+    holder[timerField] = C_Timer.NewTicker(1, function()
+        if keepOpen() then
+            refresh()
+        elseif holder[timerField] then
+            holder[timerField]:Cancel()
+            holder[timerField] = nil
+        end
+    end)
+end
+
 function TravelModule:ShowMageTooltip()
     if not self.mageButton then return end
     if self.magePopup and self.magePopup:IsVisible() then return end
@@ -443,18 +499,9 @@ function TravelModule:ShowMageTooltip()
     end
     GameTooltip:Show()
 
-    if not self.mageTooltipTimer then
-        self.mageTooltipTimer = C_Timer.NewTicker(1, function()
-            if GameTooltip:IsOwned(self.mageButton) and not (self.magePopup and self.magePopup:IsVisible()) then
-                self:ShowMageTooltip()
-            else
-                if self.mageTooltipTimer then
-                    self.mageTooltipTimer:Cancel()
-                    self.mageTooltipTimer = nil
-                end
-            end
-        end)
-    end
+    KeepTooltipOpen(self, "mageTooltipTimer", function()
+        return GameTooltip:IsOwned(self.mageButton) and not (self.magePopup and self.magePopup:IsVisible())
+    end, function() self:ShowMageTooltip() end)
 end
 
 local HEARTH_SPELL_ID = 8690
@@ -533,34 +580,104 @@ function TravelModule:ShowHearthTooltip()
     GameTooltip:AddDoubleLine(label, self:FormatCooldown(self:GetHearthCooldownRemaining()), r, g, b, 1, 1, 1)
     GameTooltip:Show()
 
-    if not self.hearthTooltipTimer then
-        self.hearthTooltipTimer = C_Timer.NewTicker(1, function()
-            if GameTooltip:IsOwned(self.hearthButton) then
-                self:ShowHearthTooltip()
-            elseif self.hearthTooltipTimer then
-                self.hearthTooltipTimer:Cancel()
-                self.hearthTooltipTimer = nil
-            end
-        end)
+    KeepTooltipOpen(self, "hearthTooltipTimer", function()
+        return GameTooltip:IsOwned(self.hearthButton)
+    end, function() self:ShowHearthTooltip() end)
+end
+
+local function KnownSpell(spellId)
+    local spellBook = _G.C_SpellBook
+    if spellBook and spellBook.IsSpellInSpellBook and spellBook.IsSpellInSpellBook(spellId) then
+        return true
     end
+    return IsPlayerSpell and IsPlayerSpell(spellId)
 end
 
 local function KnownHearthSpell()
-    local spellBook = _G.C_SpellBook
-    if spellBook and spellBook.IsSpellInSpellBook and spellBook.IsSpellInSpellBook(HEARTH_SPELL_ID) then
-        return true
+    return KnownSpell(HEARTH_SPELL_ID)
+end
+
+local function SpellNameAndIcon(spellId)
+    local name, icon
+    if C_Spell and C_Spell.GetSpellInfo then
+        local info = C_Spell.GetSpellInfo(spellId)
+        if type(info) == "table" then
+            name = info.name
+            icon = info.iconID
+        end
     end
-    return IsPlayerSpell and IsPlayerSpell(HEARTH_SPELL_ID)
+    if not name and C_Spell and C_Spell.GetSpellName then
+        name = C_Spell.GetSpellName(spellId)
+    end
+    if not icon and C_Spell and C_Spell.GetSpellTexture then
+        icon = C_Spell.GetSpellTexture(spellId)
+    end
+    if not name and GetSpellInfo then
+        local info, _, texture = GetSpellInfo(spellId)
+        if type(info) == "table" then
+            name = info.name
+            icon = icon or info.iconID
+        else
+            name = info
+            icon = icon or texture
+        end
+    end
+    if name and not icon and GetSpellTexture then
+        icon = GetSpellTexture(spellId)
+    end
+    return name, icon
 end
 
 local function HearthSpellName()
-    if C_Spell and C_Spell.GetSpellName then
-        return C_Spell.GetSpellName(HEARTH_SPELL_ID)
+    return SpellNameAndIcon(HEARTH_SPELL_ID)
+end
+
+function TravelModule:GetClassPort()
+    if not SupportsSecondaryPorts() then
+        return nil
     end
-    if GetSpellInfo then
-        local spellInfo = GetSpellInfo(HEARTH_SPELL_ID)
-        return type(spellInfo) == "table" and spellInfo.name or spellInfo
+    local spellId = CLASS_PORT_SPELL[xb.constants.playerClass]
+    if not spellId or not KnownSpell(spellId) then
+        return nil
     end
+    local name = SpellNameAndIcon(spellId)
+    if not name then
+        return nil
+    end
+    return { spellId = spellId, name = name }
+end
+
+function TravelModule:SetPortColor()
+    if InCombatLockdown() then return end
+    if not self.portButton then return end
+
+    local db = xb.db.profile
+    local spell = self:GetClassPort()
+    if spell then
+        self.portButton:SetAttribute("macrotext", "/cast " .. spell.name)
+    end
+    PaintSpellButton(self.portButton, self.portText, self.portIcon, spell, db.hidePortText, db)
+end
+
+function TravelModule:ShowPortTooltip()
+    local spell = self:GetClassPort()
+    if not self.portButton or not spell then return end
+
+    if not xb:ShouldShowTooltip() then
+        GameTooltip:Hide()
+        return
+    end
+
+    GameTooltip:SetOwner(self.portButton, 'ANCHOR_' .. xb.miniTextPosition)
+    GameTooltip:ClearLines()
+    local r, g, b, _ = unpack(xb:HoverColors())
+    local cooldown = self:FormatCooldown(SpellCooldownRemaining(spell.spellId))
+    GameTooltip:AddDoubleLine(spell.name, cooldown, r, g, b, 1, 1, 1)
+    GameTooltip:Show()
+
+    KeepTooltipOpen(self, "portTooltipTimer", function()
+        return GameTooltip:IsOwned(self.portButton)
+    end, function() self:ShowPortTooltip() end)
 end
 
 local function HearthItemID(hearthstones)
@@ -609,6 +726,35 @@ function TravelModule:SetHearthColor()
     end
 end
 
+local function LayoutBarButton(button, text, icon, label, hideText, texture, anchor, db)
+    local iconSize = db.text.fontSize + db.general.barPadding
+    text:SetFont(xb:GetFont(db.text.fontSize))
+    text:SetText(hideText and '' or (label or ''))
+    text:SetShown(not hideText)
+
+    local textWidth = hideText and 0 or text:GetWidth()
+    local buttonWidth = hideText and iconSize or (textWidth + iconSize + db.general.barPadding)
+    button:SetSize(buttonWidth, xb:GetHeight())
+    button:ClearAllPoints()
+    if anchor then
+        button:SetPoint("RIGHT", anchor, "LEFT", -(db.general.barPadding), 0)
+    else
+        button:SetPoint("RIGHT", button:GetParent(), "RIGHT", 0, 0)
+    end
+
+    text:SetPoint("RIGHT")
+    icon:SetTexture(texture)
+    icon:SetSize(iconSize, iconSize)
+    icon:ClearAllPoints()
+    if hideText then
+        icon:SetPoint("RIGHT", button, "RIGHT", 0, 0)
+    else
+        icon:SetPoint("RIGHT", text, "LEFT", -(db.general.barPadding), 0)
+    end
+    button:Show()
+    return button:GetWidth()
+end
+
 function TravelModule:Refresh()
     if self.hearthFrame == nil then
         return;
@@ -622,114 +768,76 @@ function TravelModule:Refresh()
     local db = xb.db.profile
     local supportsMagePorts = SupportsMagePorts()
     local hasMageSpells = supportsMagePorts and xb.MagePortals:HasKnownSpells()
+    local classPort = self:GetClassPort()
 
     if InCombatLockdown() then
         if not db.hideHearthstoneButton then
-            local hideHearthText = db.hideHearthstoneText
-            self.hearthText:SetText(hideHearthText and '' or GetBindLocation())
-            self.hearthText:SetShown(not hideHearthText)
+            self.hearthText:SetText(db.hideHearthstoneText and '' or GetBindLocation())
+            self.hearthText:SetShown(not db.hideHearthstoneText)
             self:SetHearthColor()
         end
+        if classPort and self.portText then
+            self.portText:SetText(db.hidePortText and '' or classPort.name)
+            self.portText:SetShown(not db.hidePortText)
+            self:SetPortColor()
+        end
         if supportsMagePorts and self.mageText then
-            local hideMageText = db.hideMagePortText
             local combatMageSpell = self:GetFavoriteMageSpell()
-            local combatMageText = combatMageSpell and combatMageSpell.name or ''
-            self.mageText:SetText(hideMageText and '' or combatMageText)
-            self.mageText:SetShown(not hideMageText)
+            self.mageText:SetText(db.hideMagePortText and '' or (combatMageSpell and combatMageSpell.name or ''))
+            self.mageText:SetShown(not db.hideMagePortText)
             self:SetMageColor()
         end
         return
     end
 
-    local iconSize = db.text.fontSize + db.general.barPadding
     local totalWidth = 0
-    local hearthShown = false
+    local anchor = nil
+    local media = xb.constants.mediaPath .. 'datatexts\\'
+
+    local function place(button, text, icon, label, hideText, texture)
+        local width = LayoutBarButton(button, text, icon, label, hideText, texture, anchor, db)
+        if anchor then
+            totalWidth = totalWidth + db.general.barPadding
+        end
+        totalWidth = totalWidth + width
+        anchor = button
+    end
 
     if not db.hideHearthstoneButton then
-        local hideHearthText = db.hideHearthstoneText
-
-        self.hearthText:SetFont(xb:GetFont(db.text.fontSize))
-        self.hearthText:SetText(hideHearthText and '' or GetBindLocation())
-        self.hearthText:SetShown(not hideHearthText)
-
-        local hearthTextWidth = hideHearthText and 0 or self.hearthText:GetWidth()
-        local hearthButtonWidth = hideHearthText and iconSize or (hearthTextWidth + iconSize + db.general.barPadding)
-
-        self.hearthButton:SetSize(hearthButtonWidth, xb:GetHeight())
-        self.hearthButton:ClearAllPoints()
-        self.hearthButton:SetPoint("RIGHT")
-
-        self.hearthText:SetPoint("RIGHT")
-
-        self.hearthIcon:SetTexture(xb.constants.mediaPath .. 'datatexts\\hearth')
-        self.hearthIcon:SetSize(iconSize, iconSize)
-        self.hearthIcon:ClearAllPoints()
-
-        if hideHearthText then
-            self.hearthIcon:SetPoint("RIGHT", self.hearthButton, "RIGHT", 0, 0)
-        else
-            self.hearthIcon:SetPoint("RIGHT", self.hearthText, "LEFT", -(db.general.barPadding), 0)
-        end
-
+        place(self.hearthButton, self.hearthText, self.hearthIcon, GetBindLocation(),
+            db.hideHearthstoneText, media .. 'hearth')
         self:SetHearthColor()
-        self.hearthButton:Show()
-        totalWidth = self.hearthButton:GetWidth()
-        hearthShown = true
     else
         self.hearthButton:Hide()
         self.hearthText:Hide()
     end
 
+    if classPort and not db.hidePortButton then
+        place(self.portButton, self.portText, self.portIcon, classPort.name,
+            db.hidePortText, media .. 'garr')
+        self:SetPortColor()
+    elseif self.portButton then
+        self.portButton:Hide()
+    end
+
     if hasMageSpells and not db.hideMagePortButton then
-        local hideMageText = db.hideMagePortText
         local mageSpell = self:GetFavoriteMageSpell()
-        local mageText = mageSpell and mageSpell.name or ''
-
-        self.mageButton:Show()
-        self.mageText:SetFont(xb:GetFont(db.text.fontSize))
-        self.mageText:SetText(hideMageText and '' or mageText)
-        self.mageText:SetShown(not hideMageText)
-
-        local mageTextWidth = hideMageText and 0 or self.mageText:GetWidth()
-        local mageButtonWidth = hideMageText and iconSize or (mageTextWidth + iconSize + db.general.barPadding)
-
-        self.mageButton:SetSize(mageButtonWidth, xb:GetHeight())
-        self.mageButton:ClearAllPoints()
-        if hearthShown then
-            self.mageButton:SetPoint("RIGHT", self.hearthButton, "LEFT", -(db.general.barPadding), 0)
-        else
-            self.mageButton:SetPoint("RIGHT", self.hearthFrame, "RIGHT", 0, 0)
-        end
-
-        self.mageText:SetPoint("RIGHT")
-        self.mageIcon:SetTexture(xb.constants.mediaPath .. 'datatexts\\mage_portal')
-        self.mageIcon:SetSize(iconSize, iconSize)
-        self.mageIcon:ClearAllPoints()
-
-        if hideMageText then
-            self.mageIcon:SetPoint("RIGHT", self.mageButton, "RIGHT", 0, 0)
-        else
-            self.mageIcon:SetPoint("RIGHT", self.mageText, "LEFT", -(db.general.barPadding), 0)
-        end
-
+        place(self.mageButton, self.mageText, self.mageIcon, mageSpell and mageSpell.name or '',
+            db.hideMagePortText, media .. 'mage_portal')
         self:SetMageColor()
         self:CreateMagePopup()
-        if hearthShown then
-            totalWidth = totalWidth + db.general.barPadding
-        end
-        totalWidth = totalWidth + self.mageButton:GetWidth()
     elseif self.mageButton then
         self.mageButton:Hide()
         if self.magePopup then self.magePopup:Hide() end
     end
 
+    local popupPoint = 'BOTTOMRIGHT'
+    local relPoint = 'TOPRIGHT'
+    if db.general.barPosition == 'TOP' then
+        popupPoint = 'TOPRIGHT'
+        relPoint = 'BOTTOMRIGHT'
+    end
     if self.magePopup then
-        local popupPoint = 'BOTTOMRIGHT'
-        local relPoint = 'TOPRIGHT'
-        if db.general.barPosition == 'TOP' then
-            popupPoint = 'TOPRIGHT'
-            relPoint = 'BOTTOMRIGHT'
-        end
         self.magePopup:ClearAllPoints()
         self.magePopup:SetPoint(popupPoint, self.mageButton, relPoint, 0, 0)
         self.magePopup:Hide()
@@ -759,7 +867,9 @@ function TravelModule:GetDefaultOptions()
         hideHearthstoneText = false,
         hideAdditionalTooltipText = true,
         hideMagePortButton = false,
-        hideMagePortText = false
+        hideMagePortText = false,
+        hidePortButton = false,
+        hidePortText = false
     }
 end
 
@@ -810,6 +920,35 @@ function TravelModule:GetConfig()
                     self:Refresh();
                 end,
                 disabled = function() return xb.db.profile.hideHearthstoneButton end,
+                width = "1"
+            },
+            hidePortButton = {
+                name = L["HIDE_PORT_BUTTON"],
+                order = 11,
+                type = "toggle",
+                hidden = function() return not SupportsSecondaryPorts() end,
+                get = function()
+                    return xb.db.profile.hidePortButton;
+                end,
+                set = function(_, val)
+                    xb.db.profile.hidePortButton = val;
+                    self:Refresh();
+                end,
+                width = "2"
+            },
+            hidePortText = {
+                name = L["HIDE_PORT_TEXT"],
+                order = 11.5,
+                type = "toggle",
+                hidden = function() return not SupportsSecondaryPorts() end,
+                get = function()
+                    return xb.db.profile.hidePortText;
+                end,
+                set = function(_, val)
+                    xb.db.profile.hidePortText = val;
+                    self:Refresh();
+                end,
+                disabled = function() return xb.db.profile.hidePortButton end,
                 width = "1"
             },
             hideMagePortButton = {

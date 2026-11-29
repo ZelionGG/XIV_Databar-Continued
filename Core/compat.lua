@@ -415,7 +415,9 @@ compat.features = {
         available = not compat.isClassicOrTBC and not compat.isForever,
     },
     travel = {
-        secondaryPorts = compat.isMainline or compat.isMists,
+        -- Class teleports such as Moonglade (18960) and Astral Recall (556).
+        secondaryPorts = compat.isMainline or compat.isMists or compat.isTBC
+            or compat.isClassicEra or compat.isForever,
         magePortals = true,
     },
     armor = {
