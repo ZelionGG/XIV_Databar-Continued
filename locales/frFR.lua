@@ -173,11 +173,14 @@ L["REST_ICON"] = "Icône de repos"
 L["SHOW_REST_ICON"] = "Afficher l'icône de repos"
 L["TEXTURE"] = "Texture" -- @no-translate
 L["DEFAULT"] = "Par défaut"
+L["CRESCENT_ICON"] = "Croissant de lune"
+L["BLIZZARD_ICON"] = "Icône Blizzard"
 L["CUSTOM"] = "Personnalisée"
 L["CUSTOM_TEXTURE"] = "Texture personnalisée"
 L["HIDE_REST_ICON_MAX_LEVEL"] = "Masquer au niveau maximum"
 L["TEXTURE_SIZE"] = "Taille de la texture"
 L["POSITION"] = "Position" -- @no-translate
+L["RESET_DEFAULT_OFFSETS"] = "Réinitialiser les décalages"
 L["CUSTOM_TEXTURE_COLOR"] = "Couleur personnalisée"
 L["COLOR"] = "Couleur"
 
