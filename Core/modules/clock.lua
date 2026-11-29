@@ -10,6 +10,41 @@ local GetNumDayEvents = C_Calendar.GetNumDayEvents
 local GetHolidayInfo = C_Calendar.GetHolidayInfo
 local GetCurrentCalendarTime = C_DateAndTime.GetCurrentCalendarTime
 
+local DEFAULT_REST_ICON_X_OFFSET = 17
+local DEFAULT_REST_ICON_Y_OFFSET = 10
+local PREVIEW_ICON_SIZE = 18
+
+local function GetMonochromeRestPreviewRGB()
+    local clockDb = xb.db.profile.modules.clock
+    local r, g, b
+    if clockDb.restIconUseCustomColor then
+        if clockDb.restIconUseClassColor then
+            r, g, b = xb:GetClassColors()
+        else
+            local c = clockDb.restIconColor or { r = 1, g = 1, b = 1 }
+            r, g, b = c.r, c.g, c.b
+        end
+    else
+        r, g, b = xb:GetColor('normal')
+    end
+    return floor((r or 1) * 255 + 0.5), floor((g or 1) * 255 + 0.5), floor((b or 1) * 255 + 0.5)
+end
+
+local function FormatMonochromeRestPreview(path, label)
+    local r, g, b = GetMonochromeRestPreviewRGB()
+    return string.format("|T%s:%d:%d:0:0:32:32:0:32:0:32:%d:%d:%d|t %s",
+        path, PREVIEW_ICON_SIZE, PREVIEW_ICON_SIZE, r, g, b, label)
+end
+
+local function GetBlizzardRestIconMarkup()
+    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("UI-HUD-UnitFrame-PlayerPortrait-Rest") then
+        return string.format("|A:UI-HUD-UnitFrame-PlayerPortrait-Rest:%d:%d:0:0|a",
+            PREVIEW_ICON_SIZE, PREVIEW_ICON_SIZE)
+    end
+    return string.format("|TInterface\\CharacterFrame\\UI-StateIcon:%d:%d:0:0:64:64:3:29:3:25|t",
+        PREVIEW_ICON_SIZE, PREVIEW_ICON_SIZE)
+end
+
 local function SnapToEvenPixel(value)
     local snapped = floor((value or 0) + 0.5)
     if snapped < 1 then
@@ -36,16 +71,18 @@ function ClockModule:ApplyRestIconTexture()
         elvuiRestIcons = _G.ElvUI[1].Media.RestIcons
     end
 
+    local isMonochromeIcon = false
     if mode == "custom" and custom and custom:match("%S") then
         self.restIcon:SetTexture(custom)
         self.restIcon:SetTexCoord(0, 1, 0, 1)
         self.restIcon:SetSize(size, size)
-    elseif elvuiRestIcons and elvuiRestIcons[mode] then
-        self.restIcon:SetTexture(elvuiRestIcons[mode])
+    elseif mode == "crescent" then
+        isMonochromeIcon = true
+        self.restIcon:SetTexture(xb.constants.mediaPath .. "datatexts\\rest_moon", nil, nil, "TRILINEAR")
         self.restIcon:SetTexCoord(0, 1, 0, 1)
         self.restIcon:SetSize(size, size)
-    else
-        -- default: atlas modern then fallback classic texture
+    elseif mode == "blizzard" then
+        -- Blizzard icon: modern atlas then classic fallback texture
         if self.restIcon.SetAtlas and self.restIcon:SetAtlas("UI-HUD-UnitFrame-PlayerPortrait-Rest") then
             self.restIcon:SetSize(size, size)
             self.restIcon:SetTexCoord(0, 1, 0, 1)
@@ -54,6 +91,23 @@ function ClockModule:ApplyRestIconTexture()
             self.restIcon:SetTexCoord(0, 0.5, 0, 0.421875)
             self.restIcon:SetSize(size, size)
         end
+    elseif elvuiRestIcons and elvuiRestIcons[mode] then
+        self.restIcon:SetTexture(elvuiRestIcons[mode])
+        self.restIcon:SetTexCoord(0, 1, 0, 1)
+        self.restIcon:SetSize(size, size)
+    else
+        -- default: built-in monochrome white stacked ZZZ icon
+        isMonochromeIcon = true
+        self.restIcon:SetTexture(xb.constants.mediaPath .. "datatexts\\rest_zzz", nil, nil, "TRILINEAR")
+        self.restIcon:SetTexCoord(0, 1, 0, 1)
+        self.restIcon:SetSize(size, size)
+    end
+
+    if self.restIcon.SetSnapToPixelGrid then
+        self.restIcon:SetSnapToPixelGrid(false)
+    end
+    if self.restIcon.SetTexelSnappingBias then
+        self.restIcon:SetTexelSnappingBias(0)
     end
 
     if useCustomColor then
@@ -63,10 +117,14 @@ function ClockModule:ApplyRestIconTexture()
         end
         self.restIcon:SetVertexColor(r, g, b, color.a or 1)
         if self.restIcon.SetDesaturated then
-            self.restIcon:SetDesaturated(true)
+            self.restIcon:SetDesaturated(not isMonochromeIcon)
         end
     else
-        self.restIcon:SetVertexColor(1, 1, 1, 1)
+        if isMonochromeIcon then
+            self.restIcon:SetVertexColor(xb:GetColor('normal'))
+        else
+            self.restIcon:SetVertexColor(1, 1, 1, 1)
+        end
         if self.restIcon.SetDesaturated then
             self.restIcon:SetDesaturated(false)
         end
@@ -689,8 +747,8 @@ function ClockModule:GetDefaultOptions()
         restIconCustomTexture = nil,
         hideRestIconMaxLevel = false,
         restIconSize = 20,
-        restIconXOffset = 17,
-        restIconYOffset = 10,
+        restIconXOffset = DEFAULT_REST_ICON_X_OFFSET,
+        restIconYOffset = DEFAULT_REST_ICON_Y_OFFSET,
         restIconPosition = "TOPRIGHT",
         restIconUseCustomColor = false,
         restIconUseClassColor = false,
@@ -904,6 +962,20 @@ function ClockModule:GetConfig()
                 end,
                 width = "double"
             },
+            resetRestIconOffsets = {
+                name = L["RESET_DEFAULT_OFFSETS"],
+                order = 11.5,
+                type = "execute",
+                disabled = function()
+                    return xb.db.profile.modules.clock.restIconXOffset == DEFAULT_REST_ICON_X_OFFSET
+                        and xb.db.profile.modules.clock.restIconYOffset == DEFAULT_REST_ICON_Y_OFFSET
+                end,
+                func = function()
+                    xb.db.profile.modules.clock.restIconXOffset = DEFAULT_REST_ICON_X_OFFSET
+                    xb.db.profile.modules.clock.restIconYOffset = DEFAULT_REST_ICON_Y_OFFSET
+                    self:Refresh()
+                end,
+            },
             restIconUseCustomColor = {
                 name = L["CUSTOM_TEXTURE_COLOR"],
                 order = 12,
@@ -966,16 +1038,27 @@ function ClockModule:GetConfig()
                 order = 15,
                 type = "select",
                 values = function()
+                    local custom = xb.db.profile.modules.clock.restIconCustomTexture
+                    local customLabel = L["CUSTOM"]
+                    if custom and custom:match("%S") then
+                        customLabel = string.format("|T%s:%d:%d:0:0|t %s",
+                            custom, PREVIEW_ICON_SIZE, PREVIEW_ICON_SIZE, L["CUSTOM"])
+                    end
                     local values = {
-                        default = L["DEFAULT"],
-                        custom = L["CUSTOM"]
+                        default = FormatMonochromeRestPreview(
+                            xb.constants.mediaPath .. "datatexts\\rest_zzz", L["DEFAULT"]),
+                        crescent = FormatMonochromeRestPreview(
+                            xb.constants.mediaPath .. "datatexts\\rest_moon", L["CRESCENT_ICON"]),
+                        blizzard = string.format("%s %s", GetBlizzardRestIconMarkup(), L["BLIZZARD_ICON"]),
+                        custom = customLabel
                     }
                     local elvui = _G.ElvUI and _G.ElvUI[1]
                     local icons = elvui and elvui.Media and elvui.Media.RestIcons
                     if icons then
                         for key, tex in pairs(icons) do
                             if tex and elvui and elvui.TextureString then
-                                values[key] = elvui:TextureString(tex, ':14:14')
+                                values[key] = elvui:TextureString(tex,
+                                    string.format(':%d:%d', PREVIEW_ICON_SIZE, PREVIEW_ICON_SIZE))
                             else
                                 values[key] = tex or key
                             end
@@ -984,12 +1067,12 @@ function ClockModule:GetConfig()
                     return values
                 end,
                 sorting = function()
-                    local sorting = { "default", "custom" }
+                    local sorting = { "default", "crescent", "blizzard", "custom" }
                     local elvui = _G.ElvUI and _G.ElvUI[1]
                     local icons = elvui and elvui.Media and elvui.Media.RestIcons
                     if icons then
                         for key in pairs(icons) do
-                            if key ~= "default" and key ~= "custom" then
+                            if key ~= "default" and key ~= "crescent" and key ~= "blizzard" and key ~= "custom" then
                                 sorting[#sorting + 1] = key
                             end
                         end

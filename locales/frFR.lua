@@ -173,11 +173,14 @@ L["REST_ICON"] = "Icône de repos"
 L["SHOW_REST_ICON"] = "Afficher l'icône de repos"
 L["TEXTURE"] = "Texture" -- @no-translate
 L["DEFAULT"] = "Par défaut"
+L["CRESCENT_ICON"] = "Croissant de lune"
+L["BLIZZARD_ICON"] = "Icône Blizzard"
 L["CUSTOM"] = "Personnalisée"
 L["CUSTOM_TEXTURE"] = "Texture personnalisée"
 L["HIDE_REST_ICON_MAX_LEVEL"] = "Masquer au niveau maximum"
 L["TEXTURE_SIZE"] = "Taille de la texture"
 L["POSITION"] = "Position" -- @no-translate
+L["RESET_DEFAULT_OFFSETS"] = "Réinitialiser les décalages"
 L["CUSTOM_TEXTURE_COLOR"] = "Couleur personnalisée"
 L["COLOR"] = "Couleur"
 
@@ -193,6 +196,12 @@ L["SHOW_FREE_BAG_SPACE"] = "Montrer l'espace libre dans les sacs"
 L["SHOW_OTHER_REALMS"] = "Montrer les autres royaumes"
 L["ALWAYS_SHOW_SILVER_COPPER"] = "Toujours montrer l'argent et le cuivre"
 L["SHORTEN_GOLD"] = "Raccourcir le montant d'or"
+L["THOUSANDS_SEPARATOR"] = "Séparateur de milliers"
+L["THOUSANDS_SEPARATOR_AUTO"] = "Automatique"
+L["THOUSANDS_SEPARATOR_SPACE"] = "Espace (1 234 567)"
+L["THOUSANDS_SEPARATOR_COMMA"] = "Virgule (1,234,567)"
+L["THOUSANDS_SEPARATOR_PERIOD"] = "Point (1.234.567)"
+L["THOUSANDS_SEPARATOR_NONE"] = "Aucun (1234567)"
 L["TOGGLE_BAGS"] = "Ouvrir/Fermer les sacs"
 L["SESSION_TOTAL"] = "Total sur la session"
 L["DAILY_TOTAL"] = "Total quotidien"
@@ -240,6 +249,13 @@ L["FLASH_PARAGON_REWARD"] = "Flash lorsque la récompense de parangon est dispon
 L["PROGRESS"] = "Progression"
 L["RANK"] = "Rang"
 L["PARAGON"] = "Parangon"
+
+-- Weapon skills
+L["WEAPON_SKILLS"] = "Compétences d'armes"
+L["EQUIPPED_WEAPON"] = "Arme équipée"
+L["SHOW_LAST_WEAPON_SKILL"] = "Suivre la dernière compétence d'arme augmentée"
+L["TRACKED_WEAPON_SKILL"] = "Compétence suivie"
+L["CLASS_COLOR_WEAPON_SKILLS"] = "Utiliser la couleur de classe pour la barre de compétences d'armes"
 
 -- Tradeskills
 L["USE_CLASS_COLORS"] = "Utiliser les couleurs de classe"

@@ -415,12 +415,18 @@ compat.features = {
         available = not compat.isClassicOrTBC and not compat.isForever,
     },
     travel = {
-        secondaryPorts = compat.isMainline or compat.isMists,
+        -- Class teleports such as Moonglade (18960) and Astral Recall (556).
+        secondaryPorts = compat.isMainline or compat.isMists or compat.isTBC
+            or compat.isClassicEra or compat.isForever,
         magePortals = true,
     },
     armor = {
         -- Equipment sets were added in Mists of Pandaria.
         equipmentSets = compat.isMainline or compat.isMists,
+    },
+    weaponSkills = {
+        -- Individual weapon skills were removed in Cataclysm.
+        available = compat.isClassicEra or compat.isTBC or compat.isForever,
     },
 }
 

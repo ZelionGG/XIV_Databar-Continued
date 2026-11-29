@@ -56,6 +56,7 @@ XIVBar.defaults = {
 
 XIVBar.freePlacementFrameMap = {
     armor = "armorFrame",
+    weaponSkills = "weaponSkillFrame",
     clock = "clockFrame",
     currency = "currencyFrame",
     gold = "goldFrame",
@@ -89,11 +90,7 @@ local function RoundNearest(value)
         return 0
     end
 
-    if value >= 0 then
-        return floor(value + 0.5)
-    end
-
-    return floor(value - 0.5)
+    return floor(value + 0.5)
 end
 
 local function NormalizeAnchor(anchor)
@@ -135,13 +132,6 @@ function XIVBar:SetupOptions()
         args = {}
     }
 
-    local changelogOptions = {
-        type = "group",
-        childGroups = "select",
-        name = L["CHANGELOG"],
-        args = {}
-    }
-
     self.freePlacementModuleOrder = {}
     self.freePlacementModuleMeta = {}
 
@@ -175,195 +165,7 @@ function XIVBar:SetupOptions()
         end
     end
 
-    local function orange(string)
-        if type(string) ~= "string" then string = tostring(string) end
-        string = XIVBar:CreateColorString(string, {r = 0.859, g = 0.388, b = 0.203})
-        return string
-    end
-
-    local function lightblue(string)
-        if type(string) ~= "string" then string = tostring(string) end
-        string = XIVBar:CreateColorString(string, {r = 0.4, g = 0.6, b = 1.0})
-        return string
-    end
-
-    local function renderChangelogLine(line, color)
-        line = gsub(line, "%[[^%[]+%]", color)
-        return line
-    end
-
-    for version, data in pairs(XIVBar.Changelog) do
-        local versionString = data.version_string
-        local dateString = XIVBar:FormatLocalizedDateString(data.release_date)
-
-        changelogOptions.args[tostring(version)] = {
-            order = 10000 - version,
-            name = versionString,
-            type = "group",
-            args = {
-                version = {
-                    order = 2,
-                    type = "description",
-                    name = GAME_VERSION_LABEL .. " " .. orange(versionString) ..
-                        " - |cffbbbbbb" .. dateString .. "|r",
-                    fontSize = "large"
-                }
-            }
-        }
-
-        local page = changelogOptions.args[tostring(version)].args
-
-        local header
-        if data.header then
-            local headerLocalized = data.header[GetLocale()]
-            if headerLocalized ~= nil and (headerLocalized.title ~= nil or headerLocalized.text ~= nil) then
-                header = headerLocalized
-            else
-                header = data.header["enUS"]
-            end
-        end
-
-        if header and (header.title ~= nil or header.text ~= nil) then
-            if header.title ~= nil and header.title ~= "" then
-                page.headerHeader = {
-                    order = 2.5,
-                    type = "header",
-                    name = lightblue(header.title)
-                }
-            end
-
-            if header.text ~= nil and header.text ~= "" then
-                page.headerText = {
-                    order = 2.6,
-                    type = "description",
-                    name = function()
-                        return renderChangelogLine(header.text, lightblue) .. "\n"
-                    end,
-                    fontSize = "medium"
-                }
-            end
-        end
-
-        -- Checking localized "Important" category
-        local important_localized = {}
-        if data.important and data.important[GetLocale()] ~= nil and next(data.important[GetLocale()]) ~= nil then
-            important_localized = data.important[GetLocale()]
-        elseif data.important then
-            important_localized = data.important["enUS"]
-        end
-
-        local important = data.important and important_localized
-        if important and #important > 0 then
-            page.importantHeader = {
-                order = 3,
-                type = "header",
-                name = orange(L["IMPORTANT"])
-            }
-            page.important = {
-                order = 4,
-                type = "description",
-                name = function()
-                    local text = ""
-                    for index, line in ipairs(important) do
-                        text = text .. index .. ". " ..
-                                   renderChangelogLine(line, orange) .. "\n"
-                    end
-                    return text .. "\n"
-                end,
-                fontSize = "medium"
-            }
-        end
-
-        -- Checking localized "Bugfix" category
-        local bugfix_localized = {}
-        if data.bugfix and data.bugfix[GetLocale()] ~= nil and next(data.bugfix[GetLocale()]) ~= nil then
-            bugfix_localized = data.bugfix[GetLocale()]
-        elseif data.bugfix then
-            bugfix_localized = data.bugfix["enUS"]
-        end
-
-        local bugfix = data.bugfix and bugfix_localized
-        if bugfix and #bugfix > 0 then
-            page.bugfixHeader = {
-                order = 9,
-                type = "header",
-                name = orange(L["BUGFIX"]) or orange("Bugfix")
-            }
-            page.bugfix = {
-                order = 10,
-                type = "description",
-                name = function()
-                    local text = ""
-                    for index, line in ipairs(bugfix) do
-                        text = text .. index .. ". " ..
-                                   renderChangelogLine(line, orange) .. "\n"
-                    end
-                    return text .. "\n"
-                end,
-                fontSize = "medium"
-            }
-        end
-
-        -- Checking localized "New" category
-        local new_localized = {}
-        if data.new and data.new[GetLocale()] ~= nil and next(data.new[GetLocale()]) ~= nil then
-            new_localized = data.new[GetLocale()]
-        elseif data.new then
-            new_localized = data.new["enUS"]
-        end
-
-        local new = data.new and new_localized
-        if new and #new > 0 then
-            page.newHeader = {
-                order = 5,
-                type = "header",
-                name = orange(L["NEW"])
-            }
-            page.new = {
-                order = 6,
-                type = "description",
-                name = function()
-                    local text = ""
-                    for index, line in ipairs(new) do
-                        text = text .. index .. ". " ..
-                                   renderChangelogLine(line, orange) .. "\n"
-                    end
-                    return text .. "\n"
-                end,
-                fontSize = "medium"
-            }
-        end
-
-        -- Checking localized "Improvment" category
-        local improvment_localized = {}
-        if data.improvment and data.improvment[GetLocale()] ~= nil and next(data.improvment[GetLocale()]) ~= nil then
-            improvment_localized = data.improvment[GetLocale()]
-        elseif data.improvment then
-            improvment_localized = data.improvment["enUS"]
-        end
-
-        local improvment = data.improvment and improvment_localized
-        if improvment and #improvment > 0 then
-            page.improvmentHeader = {
-                order = 7,
-                type = "header",
-                name = orange(L["IMPROVEMENT"])
-            }
-            page.improvment = {
-                order = 8,
-                type = "description",
-                name = function()
-                    local text = ""
-                    for index, line in ipairs(improvment) do
-                        text = text .. index .. ". " ..
-                                   renderChangelogLine(line, orange) .. "\n"
-                    end
-                    return text .. "\n"
-                end,
-                fontSize = "medium"
-            }
-        end
-    end
+    self:GenerateChangelog()
 
     -- Get profile options
     local profileOptions = LibStub("AceDBOptions-3.0"):GetOptionsTable(self.db)
@@ -414,7 +216,7 @@ function XIVBar:SetupOptions()
     AceConfig:RegisterOptionsTable(AddOnName .. "_ModulesPositioning", function()
         return self:GetModulesPositionningOptions()
     end)
-    AceConfig:RegisterOptionsTable(AddOnName .. "_Changelog", changelogOptions)
+    AceConfig:RegisterOptionsTable(AddOnName .. "_Changelog", self.changelogOptions)
     AceConfig:RegisterOptionsTable(AddOnName .. "_Profiles", profileOptions)
 
     -- Add to Blizzard options
@@ -1075,7 +877,7 @@ function XIVBar:GetPositioningOptions()
                 end,
                 set = function(_, val)
                     self.db.profile.general.xOffset = val
-                    self:Refresh()
+                    self:ApplySavedBarOffset()
                 end
             },
             yOffset = {
@@ -1094,7 +896,7 @@ function XIVBar:GetPositioningOptions()
                 end,
                 set = function(_, val)
                     self.db.profile.general.yOffset = val
-                    self:Refresh()
+                    self:ApplySavedBarOffset()
                 end
             },
             locked = {
@@ -1684,6 +1486,13 @@ function XIVBar:GetModulesPositionningOptions()
                     if not self.db.profile.general.enableFreePlacement then return true end
                     local mod = self.db.profile.modules[currentModuleKey]
                     return mod ~= nil and mod.enabled == false
+                end,
+                hidden = function()
+                    local mod = currentModuleMeta.module
+                    if mod and mod.IsFeatureAvailable then
+                        return not mod:IsFeatureAvailable()
+                    end
+                    return false
                 end,
                 args = {
                     anchorPoint = {

@@ -795,15 +795,15 @@ function TravelModule:UpdatePortOptions()
                     text = ORDER_HALL_DRUID
                 }
             end
-        else
-            if not self.portOptions[18960] then
-                local mapInfo = C_Map.GetMapInfo(1471)
-                if mapInfo and mapInfo.name then
-                    self.portOptions[18960] = {
-                        portId = 18960,
-                        text = mapInfo.name
-                    }
-                end
+        elseif IsPlayerSpell(18960) and not self.portOptions[18960] then
+            -- Dreamgrove (uiMap 1471) does not exist on Classic, so the zone
+            -- name cannot label this spell. Use the spell name, same as 556.
+            local spellInfo = GetSpellInfo(18960)
+            if spellInfo and spellInfo.name then
+                self.portOptions[18960] = {
+                    portId = 18960,
+                    text = spellInfo.name
+                }
             end
         end
     end

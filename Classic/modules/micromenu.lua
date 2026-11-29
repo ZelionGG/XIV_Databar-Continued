@@ -983,6 +983,122 @@ function MenuModule:ShowButtonTooltip(name)
     GameTooltip:Show()
 end
 
+-- Forever has no player-facing realms. Battle.net reports the internal shard
+-- ("CAMWOW EU5 Realm 5 PvE" / "CAMWOWEU5Realm5PvE"); the tooltip shows the
+-- ruleset suffix instead. Other WoW versions keep their realm name.
+local function ForeverStyle(style)
+    if not style or style == "" then
+        return nil
+    end
+    local key = style:upper():gsub("%s+", "")
+    if key == "PVE" then return "PvE" end
+    if key == "PVP" then return "PvP" end
+    if key == "RP" then return "RP" end
+    if key == "RPPVP" then return "RP PvP" end
+end
+
+local function IsCamwowShard(name)
+    if not name then
+        return false
+    end
+    local upper = name:upper()
+    return (upper:find("CAMWOW", 1, true) or upper:find("CAZMWOW", 1, true)) and upper:find("REALM", 1, true)
+end
+
+-- FriendsFrame uses wowProjectID, not the realm string, to decide the game icon.
+-- Same project as this Forever client, or a project id Retail/Classic do not define.
+local function IsKnownWowProject(projectId)
+    return projectId == WOW_PROJECT_MAINLINE
+        or projectId == WOW_PROJECT_CLASSIC
+        or projectId == WOW_PROJECT_BURNING_CRUSADE_CLASSIC
+        or projectId == WOW_PROJECT_WRATH_CLASSIC
+        or projectId == _G.WOW_PROJECT_CATACLYSM_CLASSIC
+        or projectId == _G.WOW_PROJECT_MISTS_CLASSIC
+        or projectId == _G.WOW_PROJECT_WOWLABS
+end
+
+local function IsForeverGameAccount(gameAccount)
+    local client = gameAccount.clientProgram
+    if client ~= BNET_CLIENT_WOW and client ~= "WoW" then
+        return false
+    end
+    if compat.isForever and gameAccount.wowProjectID == WOW_PROJECT_ID then
+        return true
+    end
+    return gameAccount.wowProjectID and not IsKnownWowProject(gameAccount.wowProjectID)
+end
+
+local function GetForeverPlaystyle(realmName, realmDisplayName)
+    if IsCamwowShard(realmDisplayName) then
+        local style = ForeverStyle(realmDisplayName:match("[Rr][Ee][Aa][Ll][Mm]%s+%d+%s+(.+)$"))
+        if style then
+            return style
+        end
+    end
+
+    if IsCamwowShard(realmName) then
+        local upper = realmName:upper()
+        local key = upper:match("REALM%d+(RPPVP)$")
+            or upper:match("REALM%d+(PVE)$")
+            or upper:match("REALM%d+(PVP)$")
+            or upper:match("REALM%d+(RP)$")
+        return ForeverStyle(key)
+    end
+end
+
+-- Same gold used for the realm or playstyle. The character name uses the class color.
+local FRIEND_NAME_COLOR = "ffecd672"
+
+local function ClassFileFromLocalizedName(className)
+    if not className or className == "" then
+        return nil
+    end
+    local lists = {LOCALIZED_CLASS_NAMES_MALE, LOCALIZED_CLASS_NAMES_FEMALE}
+    for _, list in ipairs(lists) do
+        if list then
+            for classFile, localized in pairs(list) do
+                if localized == className then
+                    return classFile
+                end
+            end
+        end
+    end
+end
+
+local function ColorLevel(level)
+    if not level or level <= 0 then
+        return nil
+    end
+    local color
+    if NameplateLevelFrameMixin then
+        -- Forever loads this mixin with the nameplate cutoffs. Other classic flavors do not define it.
+        local diff = level - UnitEffectiveLevel("player")
+        color = NameplateLevelFrameMixin:GetDifficultyColor(diff)
+    else
+        -- Unit level color. Classic Era only has GetQuestDifficultyColor, which its unit frames use.
+        color = (GetCreatureDifficultyColor or GetQuestDifficultyColor)(level)
+    end
+    if not color then
+        return tostring(level)
+    end
+    local r = math.floor((color.r or 1) * 255 + 0.5)
+    local g = math.floor((color.g or 1) * 255 + 0.5)
+    local b = math.floor((color.b or 1) * 255 + 0.5)
+    return string.format("|cff%02x%02x%02x%s|r", r, g, b, level)
+end
+
+local function ColorFriendName(name, classFile, level)
+    local shown = name or L["NO_INFO"]
+    local classColor = classFile and RAID_CLASS_COLORS[classFile]
+    local colorHex = classColor and classColor.colorStr or FRIEND_NAME_COLOR
+    local coloredName = "|c" .. colorHex .. shown .. "|r"
+    local coloredLevel = ColorLevel(level)
+    if coloredLevel then
+        return coloredLevel .. " " .. coloredName
+    end
+    return coloredName
+end
+
 function MenuModule:SocialHover(hoverFunc)
     return function()
         -- get out of here if showTooltips in the options is set to false
@@ -1075,8 +1191,11 @@ function MenuModule:SocialHover(hoverFunc)
                             friendAccInfo.battleTag = '[' .. L["NO_TAG"] .. ']'
                         end
 
+                        local foreverIcon = "|T" .. self.mediaFolder .. "social\\forever.tga:16:16:0:0|t"
                         local clientIcon = ''
-                        if C_Texture.GetTitleIconTexture then
+                        if IsForeverGameAccount(gameAccount) then
+                            clientIcon = foreverIcon
+                        elseif C_Texture.GetTitleIconTexture then
                             C_Texture.GetTitleIconTexture(gameAccount.clientProgram, TitleIconVersion_Small, function(success, texture)
                                 if success then
                                     local fullText = _G.BNet_GetValidatedCharacterNameWithClientEmbeddedTexture(gameAccount.characterName, friendAccInfo.battleTag, texture, 32, 32, 16)
@@ -1089,6 +1208,8 @@ function MenuModule:SocialHover(hoverFunc)
                         local charName = gameAccount.characterName -- gets the friend's character name
                         local gameClient = gameAccount.clientProgram -- the application that the friend is online with - can be any game or 'App'/'Mobile'
                         local realmName = gameAccount.realmName or gameAccount.richPresence:match("^.-%-%s*(.+)$") -- gets the realm name the friend's char is on
+                        local playstyle = compat.isForever and GetForeverPlaystyle(realmName, gameAccount.realmDisplayName) or nil
+                        local displayRealm = playstyle or realmName
                         local faction = gameAccount.factionName -- gets the friend's currently logged in char's faction
                         local zone = gameAccount.areaName or gameAccount.richPresence:match("^(.*)%s%-%s.+$") -- zone name to be displayed when the friend is playing retail WoW
                         local richPresence = gameAccount.richPresence -- rich presence is used here to determine whether a friend logged into WoW is playing classic
@@ -1096,6 +1217,9 @@ function MenuModule:SocialHover(hoverFunc)
                         local isClassic = false -- tracks whether the friend is logged into classic or not, default being that the friend isn't
                         local statusIcon = FRIENDS_TEXTURE_ONLINE -- get icon for online friends, might later be changed to afk/dnd icons
                         local socialIcon = clientIcon -- get icon for the friend's application
+                        if socialIcon ~= foreverIcon and (GetForeverPlaystyle(realmName, gameAccount.realmDisplayName) or ForeverStyle(displayRealm) or IsCamwowShard(richPresence)) then
+                            socialIcon = foreverIcon
+                        end
                         local gameName = MenuModule.socialIcons[gameClient].text -- name of the application the friend is currently using - can be any game or 'App'/'Mobile'
                         local note = friendAccInfo.note -- note of the friend, if there is no note it's an empty string
                         local charNameFormat = '' -- format in which the friend's character is displayed - is '' if not playing WoW, 'Char - Realm' or 'FACTION - Char' if playing WoW
@@ -1121,16 +1245,20 @@ function MenuModule:SocialHover(hoverFunc)
                                 isClassic = true
                                 -- friend is playing retail WoW and is of the same faction as the player, or faction is nil which for some reason happens sometimes
                             elseif (not faction) or (faction == playerFaction) then
-                                charNameFormat = "(|cffecd672" .. (charName or L["NO_INFO"]) .. "-" ..
-                                                     (realmName or L["NO_INFO"]) .. "|r)"
+                                charNameFormat = "(" .. ColorFriendName(charName, gameAccount.classFilename, gameAccount.characterLevel) ..
+                                    " - |cffecd672" .. (displayRealm or L["NO_INFO"]) .. "|r)"
                                 -- friend is playing retail WoW but is playing on the player's opposite faction
                             else
                                 local factionColors = {
                                     ['Alliance'] = "ff008ee8",
                                     ['Horde'] = "ffc80000"
                                 }
-                                charNameFormat = "(|c" .. factionColors[faction] .. L[faction] .. "|r - |cffecd672" ..
-                                                     (charName or L["NO_INFO"]) .. "|r)"
+                                local opposingName = ColorFriendName(charName, gameAccount.classFilename, gameAccount.characterLevel)
+                                if playstyle then
+                                    opposingName = opposingName .. " - |cffecd672" .. playstyle .. "|r"
+                                end
+                                charNameFormat = "(|c" .. factionColors[faction] .. L[faction] .. "|r - " ..
+                                                     opposingName .. ")"
                             end
                         end
 
@@ -1216,8 +1344,8 @@ function MenuModule:SocialHover(hoverFunc)
                     end
 
                     -- lineLeft displays status icon, char name, char level, char class
-                    local lineLeft = string.format("|T%s:16|t %s, " .. LEVEL .. ":%s %s", statusIcon, name, level,
-                        friendInfo.className)
+                    local coloredName = ColorFriendName(name, ClassFileFromLocalizedName(friendInfo.className), level)
+                    local lineLeft = string.format("|T%s:16|t %s, %s", statusIcon, coloredName, friendInfo.className)
                     -- lineRight displays the area the friend is currently in
                     local lineRight = string.format("%s", friendInfo.area)
 
@@ -1361,7 +1489,7 @@ function MenuModule:GuildHover(hoverFunc)
                 end
 
                 local lineLeft = string.format('%s |c%s%s|r %s |cffecd672%s|r',
-                    level or '',
+                    ColorLevel(level) or '',
                     colorHex,
                     charName or name or L["NO_INFO"],
                     statusText or '',
