@@ -1,6 +1,6 @@
 ---@class XIVBar
 local XIVBar = select(2, ...);
-XIVBar.Changelog[3540] = {
+XIVBar.Changelog["3.5.4"] = {
     version_string = "3.5.4",
     release_date = "2025/04/02",
     important = {
