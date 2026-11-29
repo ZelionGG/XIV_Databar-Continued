@@ -808,6 +808,44 @@ local function ClassFileFromLocalizedName(className)
     end
 end
 
+local function IsForeverShard(name)
+    if not name then
+        return false
+    end
+    local upper = name:upper()
+    return (upper:find("CAMWOW", 1, true) or upper:find("CAZMWOW", 1, true)) and upper:find("REALM", 1, true)
+end
+
+-- FriendsFrame uses wowProjectID, not the realm string, to decide the game icon.
+local function IsKnownWowProject(projectId)
+    return projectId == WOW_PROJECT_MAINLINE
+        or projectId == WOW_PROJECT_CLASSIC
+        or projectId == WOW_PROJECT_BURNING_CRUSADE_CLASSIC
+        or projectId == WOW_PROJECT_WRATH_CLASSIC
+        or projectId == _G.WOW_PROJECT_CATACLYSM_CLASSIC
+        or projectId == _G.WOW_PROJECT_MISTS_CLASSIC
+        or projectId == _G.WOW_PROJECT_WOWLABS
+end
+
+local function IsForeverGameAccount(gameAccount)
+    local client = gameAccount.clientProgram
+    if client ~= BNET_CLIENT_WOW and client ~= "WoW" then
+        return false
+    end
+    if compat.isForever and gameAccount.wowProjectID == WOW_PROJECT_ID then
+        return true
+    end
+    return gameAccount.wowProjectID and not IsKnownWowProject(gameAccount.wowProjectID)
+end
+
+local function IsForeverStyle(name)
+    if not name or name == "" then
+        return false
+    end
+    local key = name:upper():gsub("%s+", "")
+    return key == "PVE" or key == "PVP" or key == "RP" or key == "RPPVP"
+end
+
 local function ColorLevel(level)
     if not level or level <= 0 then
         return nil
@@ -932,8 +970,11 @@ function MenuModule:SocialHover(hoverFunc)
                             friendAccInfo.battleTag = '[' .. L["NO_TAG"] .. ']'
                         end
 
+                        local foreverIcon = "|T" .. self.mediaFolder .. "social\\forever.tga:16:16:0:0|t"
                         local clientIcon = ''
-                        if C_Texture.GetTitleIconTexture then
+                        if IsForeverGameAccount(gameAccount) then
+                            clientIcon = foreverIcon
+                        elseif C_Texture.GetTitleIconTexture then
                             C_Texture.GetTitleIconTexture(gameAccount.clientProgram, TitleIconVersion_Small, function(success, texture)
                                 if success then
                                     local fullText = _G.BNet_GetValidatedCharacterNameWithClientEmbeddedTexture(gameAccount.characterName, friendAccInfo.battleTag, texture, 32, 32, 16)
@@ -945,14 +986,28 @@ function MenuModule:SocialHover(hoverFunc)
 
                         local charName = gameAccount.characterName -- gets the friend's character name
                         local gameClient = gameAccount.clientProgram -- the application that the friend is online with - can be any game or 'App'/'Mobile'
-                        local realmName = gameAccount.realmName -- gets the realm name the friend's char is on
+                        local realmName = gameAccount.realmName -- normalized realm, kept for whispers and invites
+                        local displayRealm = gameAccount.realmDisplayName or realmName
                         local faction = gameAccount.factionName -- gets the friend's currently logged in char's faction
                         local zone = gameAccount.areaName -- zone name to be displayed when the friend is playing retail WoW
                         local richPresence = gameAccount.richPresence -- rich presence is used here to determine whether a friend logged into WoW is playing classic
+                        -- A friend on another WoW project often has no realmName. ElvUI reads "Zone - Playstyle" from rich presence.
+                        if gameAccount.wowProjectID and gameAccount.wowProjectID ~= WOW_PROJECT_MAINLINE and richPresence then
+                            local presenceZone, presenceRealm = richPresence:match("^(.-)%s%-%s?(.-)$")
+                            if presenceRealm and presenceRealm ~= "" then
+                                displayRealm = presenceRealm
+                            end
+                            if (not zone or zone == "") and presenceZone and presenceZone ~= "" then
+                                zone = presenceZone
+                            end
+                        end
                         local isWoW = false -- tracks whether the friend is playing WoW or not, default being that the friend isn't
                         local isClassic = false -- tracks whether the friend is logged into classic or not, default being that the friend isn't
                         local statusIcon = FRIENDS_TEXTURE_ONLINE -- get icon for online friends, might later be changed to afk/dnd icons
                         local socialIcon = clientIcon -- get icon for the friend's application
+                        if socialIcon ~= foreverIcon and (IsForeverShard(realmName) or IsForeverShard(gameAccount.realmDisplayName) or IsForeverShard(richPresence) or IsForeverStyle(displayRealm)) then
+                            socialIcon = foreverIcon
+                        end
                         local gameName = MenuModule.socialIcons[gameClient].text -- name of the application the friend is currently using - can be any game or 'App'/'Mobile'
                         local note = friendAccInfo.note -- note of the friend, if there is no note it's an empty string
                         local charNameFormat = '' -- format in which the friend's character is displayed - is '' if not playing WoW, 'Char - Realm' or 'FACTION - Char' if playing WoW
@@ -979,7 +1034,7 @@ function MenuModule:SocialHover(hoverFunc)
                                 -- friend is playing retail WoW and is of the same faction as the player, or faction is nil which for some reason happens sometimes
                             elseif (not faction) or (faction == playerFaction) then
                                 charNameFormat = "(" .. ColorFriendName(charName, gameAccount.classFilename, gameAccount.characterLevel) ..
-                                    " - |cffecd672" .. (realmName or L["NO_INFO"]) .. "|r)"
+                                    " - |cffecd672" .. (displayRealm or L["NO_INFO"]) .. "|r)"
                                 -- friend is playing retail WoW but is playing on the player's opposite faction
                             else
                                 local factionColors = {

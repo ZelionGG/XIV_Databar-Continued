@@ -986,27 +986,63 @@ end
 -- Forever has no player-facing realms. Battle.net reports the internal shard
 -- ("CAMWOW EU5 Realm 5 PvE" / "CAMWOWEU5Realm5PvE"); the tooltip shows the
 -- ruleset suffix instead. Other WoW versions keep their realm name.
-local function GetForeverPlaystyle(realmName, realmDisplayName)
-    local function isCamwowShard(name)
-        return name and name:find("CAMWOW", 1, true) and name:find("Realm", 1, true)
+local function ForeverStyle(style)
+    if not style or style == "" then
+        return nil
     end
+    local key = style:upper():gsub("%s+", "")
+    if key == "PVE" then return "PvE" end
+    if key == "PVP" then return "PvP" end
+    if key == "RP" then return "RP" end
+    if key == "RPPVP" then return "RP PvP" end
+end
 
-    if isCamwowShard(realmDisplayName) then
-        local style = realmDisplayName:match("Realm%s+%d+%s+(.+)$")
-        if style and style ~= "" then
+local function IsCamwowShard(name)
+    if not name then
+        return false
+    end
+    local upper = name:upper()
+    return (upper:find("CAMWOW", 1, true) or upper:find("CAZMWOW", 1, true)) and upper:find("REALM", 1, true)
+end
+
+-- FriendsFrame uses wowProjectID, not the realm string, to decide the game icon.
+-- Same project as this Forever client, or a project id Retail/Classic do not define.
+local function IsKnownWowProject(projectId)
+    return projectId == WOW_PROJECT_MAINLINE
+        or projectId == WOW_PROJECT_CLASSIC
+        or projectId == WOW_PROJECT_BURNING_CRUSADE_CLASSIC
+        or projectId == WOW_PROJECT_WRATH_CLASSIC
+        or projectId == _G.WOW_PROJECT_CATACLYSM_CLASSIC
+        or projectId == _G.WOW_PROJECT_MISTS_CLASSIC
+        or projectId == _G.WOW_PROJECT_WOWLABS
+end
+
+local function IsForeverGameAccount(gameAccount)
+    local client = gameAccount.clientProgram
+    if client ~= BNET_CLIENT_WOW and client ~= "WoW" then
+        return false
+    end
+    if compat.isForever and gameAccount.wowProjectID == WOW_PROJECT_ID then
+        return true
+    end
+    return gameAccount.wowProjectID and not IsKnownWowProject(gameAccount.wowProjectID)
+end
+
+local function GetForeverPlaystyle(realmName, realmDisplayName)
+    if IsCamwowShard(realmDisplayName) then
+        local style = ForeverStyle(realmDisplayName:match("[Rr][Ee][Aa][Ll][Mm]%s+%d+%s+(.+)$"))
+        if style then
             return style
         end
     end
 
-    if isCamwowShard(realmName) then
-        local style = realmName:match("Realm%d+(RPPvP)$")
-            or realmName:match("Realm%d+(PvE)$")
-            or realmName:match("Realm%d+(PvP)$")
-            or realmName:match("Realm%d+(RP)$")
-        if style == "RPPvP" then
-            return "RP PvP"
-        end
-        return style
+    if IsCamwowShard(realmName) then
+        local upper = realmName:upper()
+        local key = upper:match("REALM%d+(RPPVP)$")
+            or upper:match("REALM%d+(PVE)$")
+            or upper:match("REALM%d+(PVP)$")
+            or upper:match("REALM%d+(RP)$")
+        return ForeverStyle(key)
     end
 end
 
@@ -1155,8 +1191,11 @@ function MenuModule:SocialHover(hoverFunc)
                             friendAccInfo.battleTag = '[' .. L["NO_TAG"] .. ']'
                         end
 
+                        local foreverIcon = "|T" .. self.mediaFolder .. "social\\forever.tga:16:16:0:0|t"
                         local clientIcon = ''
-                        if C_Texture.GetTitleIconTexture then
+                        if IsForeverGameAccount(gameAccount) then
+                            clientIcon = foreverIcon
+                        elseif C_Texture.GetTitleIconTexture then
                             C_Texture.GetTitleIconTexture(gameAccount.clientProgram, TitleIconVersion_Small, function(success, texture)
                                 if success then
                                     local fullText = _G.BNet_GetValidatedCharacterNameWithClientEmbeddedTexture(gameAccount.characterName, friendAccInfo.battleTag, texture, 32, 32, 16)
@@ -1178,6 +1217,9 @@ function MenuModule:SocialHover(hoverFunc)
                         local isClassic = false -- tracks whether the friend is logged into classic or not, default being that the friend isn't
                         local statusIcon = FRIENDS_TEXTURE_ONLINE -- get icon for online friends, might later be changed to afk/dnd icons
                         local socialIcon = clientIcon -- get icon for the friend's application
+                        if socialIcon ~= foreverIcon and (GetForeverPlaystyle(realmName, gameAccount.realmDisplayName) or ForeverStyle(displayRealm) or IsCamwowShard(richPresence)) then
+                            socialIcon = foreverIcon
+                        end
                         local gameName = MenuModule.socialIcons[gameClient].text -- name of the application the friend is currently using - can be any game or 'App'/'Mobile'
                         local note = friendAccInfo.note -- note of the friend, if there is no note it's an empty string
                         local charNameFormat = '' -- format in which the friend's character is displayed - is '' if not playing WoW, 'Char - Realm' or 'FACTION - Char' if playing WoW
