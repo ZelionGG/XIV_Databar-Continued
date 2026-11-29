@@ -185,6 +185,7 @@ read_globals = {
     'GetShapeshiftForm',
     'GetSkillLineInfo',
     'GetNumSpecializations',
+    'GetNumSpecGroups',
     'GetNumTalentGroups',
     'GetNumTalentTabs',
     'GetNumWatchedTokens',
