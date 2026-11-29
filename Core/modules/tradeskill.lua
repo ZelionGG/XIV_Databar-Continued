@@ -147,6 +147,9 @@ function TradeskillModule:OnDisable()
     self:UnregisterEvent('SPELLS_CHANGED')
     self:UnregisterEvent('SKILL_LINES_CHANGED')
     self:UnregisterEvent('UNIT_SPELLCAST_STOP')
+    if compat.isForever then
+        self:UnregisterEvent('PLAYER_REGEN_ENABLED')
+    end
 end
 
 local function IsCataClassic()
@@ -158,6 +161,33 @@ end
 -- Archaeology, so those flavours use the native profession API.
 local function UseNativeProfessions()
     return compat.isMainline or compat.isMists or IsCataClassic()
+end
+
+-- Retail and Forever both toggle the profession book via a secure click on
+-- ProfessionMicroButton. On Forever, PostClick switches to BookPage when
+-- ProfessionsFrame was just opened so the professions overview tab is active.
+local function ShowsProfessionBookHint()
+    return compat.isMainline or IsCataClassic() or compat.isForever
+end
+
+local function ProfessionSpell(prof)
+    local offset = prof and prof.offset
+    local spellBook = _G.C_SpellBook
+    local bank = _G.Enum and _G.Enum.SpellBookSpellBank
+    if offset and spellBook and spellBook.GetSpellBookItemInfo and bank then
+        local info = spellBook.GetSpellBookItemInfo(offset + 1, bank.Player)
+        if info then
+            if info.spellID then
+                return info.spellID
+            end
+            if info.name and info.name ~= "" then
+                return info.name
+            end
+        end
+    end
+    if prof and prof.name and prof.name ~= "" then
+        return prof.name
+    end
 end
 
 local function GetProfessionInfoCompat(index)
@@ -252,6 +282,12 @@ function TradeskillModule:Refresh()
     end
 
     self:UpdateProfValues()
+
+    if compat.isForever then
+        for _, prefix in ipairs(PROF_PREFIXES) do
+            self:BindForeverProfessionButton(prefix)
+        end
+    end
 
     local shown = {}
     local shownSet = {}
@@ -385,7 +421,7 @@ end
 
 function TradeskillModule:CreateFrames()
     local buttonTemplate = nil
-    if compat.isMainline then
+    if compat.isMainline or compat.isForever then
         buttonTemplate = 'SecureActionButtonTemplate,SecureHandlerStateTemplate'
     end
 
@@ -411,7 +447,7 @@ function TradeskillModule:CreateFrames()
 end
 
 function TradeskillModule:ConfigureSecureRightClick(prefix)
-    if not compat.isMainline or InCombatLockdown() then
+    if not (compat.isMainline or compat.isForever) or InCombatLockdown() then
         return
     end
 
@@ -430,6 +466,50 @@ function TradeskillModule:ConfigureSecureRightClick(prefix)
     else
         frame:SetAttribute('*type2', nil)
         frame:SetAttribute('*clickbutton2', nil)
+    end
+end
+
+function TradeskillModule:BindForeverProfessionButton(prefix)
+    if not compat.isForever or InCombatLockdown() then
+        return
+    end
+
+    local frame = self[prefix .. 'Frame']
+    if not frame then
+        return
+    end
+
+    self:ConfigureSecureRightClick(prefix)
+
+    local spell = ProfessionSpell(self[prefix])
+    if spell then
+        frame:SetAttribute('*type1', 'spell')
+        frame:SetAttribute('*spell1', spell)
+    else
+        frame:SetAttribute('*type1', nil)
+        frame:SetAttribute('*spell1', nil)
+    end
+
+    if not frame._xivForeverPostClick then
+        frame._xivForeverPostClick = true
+        frame:SetScript('PostClick', function(_, mouseButton)
+            if mouseButton ~= 'RightButton' or InCombatLockdown() then
+                return
+            end
+            local professions = _G.ProfessionsFrame
+            if professions and professions:IsShown() and professions.SelectBookPage then
+                professions:SelectBookPage()
+            end
+        end)
+    end
+end
+
+local function MouseButtonName(first, second)
+    if second == 'LeftButton' or second == 'RightButton' then
+        return second
+    end
+    if first == 'LeftButton' or first == 'RightButton' then
+        return first
     end
 end
 
@@ -509,7 +589,7 @@ function TradeskillModule:ShowGameTooltip()
     local row1Left = string.format("|cff%s<%s>|r", color, L["LEFT_CLICK"])
     GameTooltip:AddDoubleLine(row1Left, L["TOGGLE_PROFESSION_FRAME"], 1, 1, 1, 1, 1, 1)
 
-    if compat.isMainline or IsCataClassic() then
+    if ShowsProfessionBookHint() then
         local row2Left = string.format("|cff%s<%s>|r", color, L["RIGHT_CLICK"])
         GameTooltip:AddDoubleLine(row2Left, L["TOGGLE_PROFESSION_SPELLBOOK"], 1, 1, 1, 1, 1, 1)
     end
@@ -617,20 +697,29 @@ function TradeskillModule:AddTooltipProfessionRow(tooltip, prefix)
         self.lineHover = false
         self:QueueTooltipHide()
     end)
-    lineRow:SetScript("OnMouseUp", function(_, _, button)
-        if button ~= 'LeftButton' then
-            return
+    lineRow:SetScript("OnMouseUp", function(_, first, second)
+        local mouseButton = MouseButtonName(first, second)
+        if mouseButton == 'LeftButton' then
+            self:OpenProfession(prefix)
         end
-        self:OpenProfession(prefix)
     end)
 end
 
 function TradeskillModule:SetProfScripts(prefix)
-    self[prefix .. 'Frame']:SetScript('OnMouseDown', function(_, button)
-        if button == 'LeftButton' then
-            self:OpenProfession(prefix)
-        end
-    end)
+    local frame = self[prefix .. 'Frame']
+    if compat.isForever then
+        -- OnClick stays the secure handler. An addon OnClick taints the
+        -- overview-tab click the same way a micro-button OnClick taints
+        -- ToggleCharacter.
+        frame:SetScript('OnMouseDown', nil)
+        self:BindForeverProfessionButton(prefix)
+    else
+        frame:SetScript('OnMouseDown', function(_, mouseButton)
+            if mouseButton == 'LeftButton' then
+                self:OpenProfession(prefix)
+            end
+        end)
+    end
 
     self:ConfigureSecureRightClick(prefix)
 
@@ -670,6 +759,9 @@ function TradeskillModule:RegisterFrameEvents()
     self.tradeskillFrame:RegisterEvent('SPELLS_CHANGED')
     self.tradeskillFrame:RegisterEvent('SKILL_LINES_CHANGED')
     self.tradeskillFrame:RegisterUnitEvent('UNIT_SPELLCAST_STOP', 'player')
+    if compat.isForever then
+        self:RegisterEvent('PLAYER_REGEN_ENABLED', 'Refresh')
+    end
 
     for _, prefix in ipairs(PROF_PREFIXES) do
         self:SetProfScripts(prefix)
@@ -757,7 +849,7 @@ function TradeskillModule:ShowTooltip()
     local row1Left = string.format("|cff%s<%s>|r", color, L["LEFT_CLICK"])
     tooltip:AddRow(row1Left, L["TOGGLE_PROFESSION_FRAME"])
 
-    if compat.isMainline or IsCataClassic() then
+    if ShowsProfessionBookHint() then
         local row2Left = string.format("|cff%s<%s>|r", color, L["RIGHT_CLICK"])
         tooltip:AddRow(row2Left, L["TOGGLE_PROFESSION_SPELLBOOK"])
     end
