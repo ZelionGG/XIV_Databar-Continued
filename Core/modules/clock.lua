@@ -13,6 +13,14 @@ local GetCurrentCalendarTime = C_DateAndTime.GetCurrentCalendarTime
 local DEFAULT_REST_ICON_X_OFFSET = 17
 local DEFAULT_REST_ICON_Y_OFFSET = 10
 local PREVIEW_ICON_SIZE = 18
+-- PlayerFrame.xml PlayerRestLoop. One loop is 1.5s; slowed for a calmer clock pace.
+local REST_FLIPBOOK_ATLAS = "UI-HUD-UnitFrame-Player-Rest-Flipbook"
+local REST_FLIPBOOK_DURATION = 3.0
+local CUSTOM_FLIPBOOK_DURATION = 3.6
+local CUSTOM_FLIPBOOK_ROWS = 4
+local CUSTOM_FLIPBOOK_COLS = 8
+local CUSTOM_FLIPBOOK_FRAMES = 32
+local REST_MEDIA = "datatexts\\rest\\"
 
 local function GetMonochromeRestPreviewRGB()
     local clockDb = xb.db.profile.modules.clock
@@ -30,10 +38,26 @@ local function GetMonochromeRestPreviewRGB()
     return floor((r or 1) * 255 + 0.5), floor((g or 1) * 255 + 0.5), floor((b or 1) * 255 + 0.5)
 end
 
-local function FormatMonochromeRestPreview(path, label)
+local function UnsnapTexture(tex)
+    if tex.SetSnapToPixelGrid then
+        tex:SetSnapToPixelGrid(false)
+    end
+    if tex.SetTexelSnappingBias then
+        tex:SetTexelSnappingBias(0)
+    end
+end
+
+local function FormatMonochromeRestPreview(fillPath, outlinePath, label)
     local r, g, b = GetMonochromeRestPreviewRGB()
-    return string.format("|T%s:%d:%d:0:0:32:32:0:32:0:32:%d:%d:%d|t %s",
-        path, PREVIEW_ICON_SIZE, PREVIEW_ICON_SIZE, r, g, b, label)
+    local size = PREVIEW_ICON_SIZE
+    local fill = string.format("|T%s:%d:%d:0:0:64:64:0:64:0:64:%d:%d:%d|t",
+        fillPath, size, size, r, g, b)
+    if not outlinePath then
+        return fill .. " " .. label
+    end
+    -- The outline texture is already dark. Pull the tinted fill back over it.
+    return string.format("|T%s:%d:%d:0:0|t|T%s:%d:%d:%d:0:64:64:0:64:0:64:%d:%d:%d|t %s",
+        outlinePath, size, size, fillPath, size, size, -size, r, g, b, label)
 end
 
 local function GetBlizzardRestIconMarkup()
@@ -56,6 +80,166 @@ local function SnapToEvenPixel(value)
     return snapped
 end
 
+local function RestIconOutlineEnabled()
+    return xb.db.profile.modules.clock.restIconOutline ~= false
+end
+
+local function RestIconOptionsDisabled()
+    return not xb.db.profile.modules.clock.showRestIcon
+end
+
+local function NativeRestFlipbookSupported()
+    if not xb.compat.features.clock or not xb.compat.features.clock.restFlipbook then
+        return false
+    end
+    return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(REST_FLIPBOOK_ATLAS) ~= nil
+end
+
+function ClockModule:ShouldAnimateRestIcon()
+    local clockDb = xb.db.profile.modules.clock
+    if clockDb.restIconAnimate == false then
+        return false
+    end
+    local mode = clockDb.restIconTextureMode or "default"
+    return mode == "default" or mode == "crescent"
+end
+
+function ClockModule:EnsureRestFlipbook()
+    if self.restFlipbook or not self.restIconFrame then
+        return
+    end
+
+    local frame = CreateFrame("Frame", nil, self.restIconFrame)
+    frame:SetAllPoints(self.restIconFrame)
+    frame:EnableMouse(false)
+    frame:Hide()
+
+    local outline = frame:CreateTexture(nil, "OVERLAY")
+    outline:SetDrawLayer("OVERLAY", 6)
+    outline:Hide()
+    UnsnapTexture(outline)
+
+    local tex = frame:CreateTexture(nil, "OVERLAY")
+    tex:SetDrawLayer("OVERLAY", 7)
+    UnsnapTexture(tex)
+
+    local anim = frame:CreateAnimationGroup()
+    anim:SetLooping("REPEAT")
+    if anim.SetToFinalAlpha then
+        anim:SetToFinalAlpha(true)
+    end
+
+    local function MakeFlip(target)
+        local flip = anim:CreateAnimation("FlipBook")
+        flip:SetTarget(target)
+        flip:SetDuration(REST_FLIPBOOK_DURATION)
+        flip:SetOrder(1)
+        if flip.SetSmoothing then
+            flip:SetSmoothing("NONE")
+        end
+        flip:SetFlipBookFrameWidth(0)
+        flip:SetFlipBookFrameHeight(0)
+        return flip
+    end
+
+    local outlineFlip = MakeFlip(outline)
+    local flip = MakeFlip(tex)
+
+    frame:SetScript("OnShow", function()
+        anim:Play()
+    end)
+    frame:SetScript("OnHide", function()
+        anim:Stop()
+    end)
+
+    frame.texture = tex
+    frame.outline = outline
+    frame.anim = anim
+    frame.flip = flip
+    frame.outlineFlip = outlineFlip
+    self.restFlipbook = frame
+end
+
+function ClockModule:ConfigureRestFlipbook(mode, size, r, g, b, a)
+    self:EnsureRestFlipbook()
+    local frame = self.restFlipbook
+    if not frame then
+        return false
+    end
+
+    local useNative = (mode == "default") and NativeRestFlipbookSupported()
+    local key = useNative and "native" or (mode == "crescent" and "crescent" or "zzz")
+    if frame.modeKey ~= key then
+        local wasPlaying = frame.anim:IsPlaying()
+        if wasPlaying then
+            frame.anim:Stop()
+        end
+
+        local function ApplyFlipGrid(flipAnim, rows, cols, frames, duration)
+            flipAnim:SetDuration(duration)
+            flipAnim:SetFlipBookRows(rows)
+            flipAnim:SetFlipBookColumns(cols)
+            flipAnim:SetFlipBookFrames(frames)
+        end
+
+        if useNative then
+            frame.texture:SetAtlas(REST_FLIPBOOK_ATLAS)
+            if frame.texture.SetDesaturated then
+                frame.texture:SetDesaturated(true)
+            end
+            frame.outline:Hide()
+            ApplyFlipGrid(frame.flip, 7, 6, 42, REST_FLIPBOOK_DURATION)
+        else
+            local base = REST_MEDIA .. ((mode == "crescent") and "rest_moon_flipbook" or "rest_zzz_flipbook")
+            frame.texture:SetTexture(xb.constants.mediaPath .. base .. "_fill", nil, nil, "TRILINEAR")
+            frame.texture:SetTexCoord(0, 1, 0, 1)
+            frame.outline:SetTexture(xb.constants.mediaPath .. base .. "_outline", nil, nil, "TRILINEAR")
+            frame.outline:SetTexCoord(0, 1, 0, 1)
+            if frame.texture.SetDesaturated then
+                frame.texture:SetDesaturated(false)
+            end
+            if frame.outline.SetDesaturated then
+                frame.outline:SetDesaturated(false)
+            end
+            ApplyFlipGrid(frame.flip, CUSTOM_FLIPBOOK_ROWS, CUSTOM_FLIPBOOK_COLS, CUSTOM_FLIPBOOK_FRAMES, CUSTOM_FLIPBOOK_DURATION)
+            ApplyFlipGrid(frame.outlineFlip, CUSTOM_FLIPBOOK_ROWS, CUSTOM_FLIPBOOK_COLS, CUSTOM_FLIPBOOK_FRAMES, CUSTOM_FLIPBOOK_DURATION)
+        end
+
+        frame.modeKey = key
+        if wasPlaying or frame:IsShown() then
+            frame.anim:Play()
+        end
+    end
+
+    frame.outline:SetShown((not useNative) and RestIconOutlineEnabled())
+
+    frame.texture:ClearAllPoints()
+    frame.outline:ClearAllPoints()
+    if useNative then
+        -- Atlas cells include transparent margins. Blizzard draws the texture at
+        -- 1.5x the 20px loop frame; the 5px lift is EllesmereUI's clock nudge.
+        local nudge = floor(size * 5 / 16 + 0.5)
+        local art = floor(size * 1.5 + 0.5)
+        frame.texture:SetSize(art, art)
+        frame.texture:SetPoint("CENTER", frame, "CENTER", 0, nudge)
+    else
+        frame.texture:SetSize(size, size)
+        frame.texture:SetPoint("CENTER", frame, "CENTER", 0, 0)
+        frame.outline:SetSize(size, size)
+        frame.outline:SetPoint("CENTER", frame, "CENTER", 0, 0)
+        frame.outline:SetVertexColor(1, 1, 1, a or 1)
+    end
+    frame.texture:SetVertexColor(r or 1, g or 1, b or 1, a or 1)
+    return true
+end
+
+function ClockModule:SetRestFlipbookShown(shown)
+    if not self.restFlipbook then
+        return
+    end
+    self.restFlipbook:SetShown(shown and true or false)
+end
+
 function ClockModule:ApplyRestIconTexture()
     if not self.restIcon or not self.restIconFrame then return end
     local mode = xb.db.profile.modules.clock.restIconTextureMode or "default"
@@ -64,6 +248,7 @@ function ClockModule:ApplyRestIconTexture()
     local useCustomColor = xb.db.profile.modules.clock.restIconUseCustomColor
     local useClassColor = xb.db.profile.modules.clock.restIconUseClassColor
     local color = xb.db.profile.modules.clock.restIconColor or { r = 1, g = 1, b = 1, a = 1 }
+    local animate = self:ShouldAnimateRestIcon()
     local elvuiRestIcons = nil
     ---@diagnostic disable-next-line: undefined-field
     if _G.ElvUI and _G.ElvUI[1] and _G.ElvUI[1].Media and _G.ElvUI[1].Media.RestIcons then
@@ -72,15 +257,23 @@ function ClockModule:ApplyRestIconTexture()
     end
 
     local isMonochromeIcon = false
+    if self.restIconOutline then
+        self.restIconOutline:Hide()
+    end
     if mode == "custom" and custom and custom:match("%S") then
         self.restIcon:SetTexture(custom)
         self.restIcon:SetTexCoord(0, 1, 0, 1)
         self.restIcon:SetSize(size, size)
+        self.restIcon:Show()
     elseif mode == "crescent" then
         isMonochromeIcon = true
-        self.restIcon:SetTexture(xb.constants.mediaPath .. "datatexts\\rest_moon", nil, nil, "TRILINEAR")
+        self.restIcon:SetTexture(xb.constants.mediaPath .. REST_MEDIA .. "rest_moon_fill", nil, nil, "TRILINEAR")
         self.restIcon:SetTexCoord(0, 1, 0, 1)
         self.restIcon:SetSize(size, size)
+        self.restIcon:Show()
+        if RestIconOutlineEnabled() then
+            self:ShowRestIconOutline(REST_MEDIA .. "rest_moon_outline", size)
+        end
     elseif mode == "blizzard" then
         -- Blizzard icon: modern atlas then classic fallback texture
         if self.restIcon.SetAtlas and self.restIcon:SetAtlas("UI-HUD-UnitFrame-PlayerPortrait-Rest") then
@@ -91,16 +284,22 @@ function ClockModule:ApplyRestIconTexture()
             self.restIcon:SetTexCoord(0, 0.5, 0, 0.421875)
             self.restIcon:SetSize(size, size)
         end
+        self.restIcon:Show()
     elseif elvuiRestIcons and elvuiRestIcons[mode] then
         self.restIcon:SetTexture(elvuiRestIcons[mode])
         self.restIcon:SetTexCoord(0, 1, 0, 1)
         self.restIcon:SetSize(size, size)
+        self.restIcon:Show()
     else
         -- default: built-in monochrome white stacked ZZZ icon
         isMonochromeIcon = true
-        self.restIcon:SetTexture(xb.constants.mediaPath .. "datatexts\\rest_zzz", nil, nil, "TRILINEAR")
+        self.restIcon:SetTexture(xb.constants.mediaPath .. REST_MEDIA .. "rest_zzz_fill", nil, nil, "TRILINEAR")
         self.restIcon:SetTexCoord(0, 1, 0, 1)
         self.restIcon:SetSize(size, size)
+        self.restIcon:Show()
+        if RestIconOutlineEnabled() then
+            self:ShowRestIconOutline(REST_MEDIA .. "rest_zzz_outline", size)
+        end
     end
 
     if self.restIcon.SetSnapToPixelGrid then
@@ -110,19 +309,23 @@ function ClockModule:ApplyRestIconTexture()
         self.restIcon:SetTexelSnappingBias(0)
     end
 
+    local r, g, b, a
     if useCustomColor then
-        local r, g, b = color.r or 1, color.g or 1, color.b or 1
+        r, g, b = color.r or 1, color.g or 1, color.b or 1
+        a = color.a or 1
         if useClassColor then
             r, g, b = xb:GetClassColors()
         end
-        self.restIcon:SetVertexColor(r, g, b, color.a or 1)
+        self.restIcon:SetVertexColor(r, g, b, a)
         if self.restIcon.SetDesaturated then
             self.restIcon:SetDesaturated(not isMonochromeIcon)
         end
     else
         if isMonochromeIcon then
-            self.restIcon:SetVertexColor(xb:GetColor('normal'))
+            r, g, b, a = xb:GetColor('normal')
+            self.restIcon:SetVertexColor(r, g, b, a)
         else
+            r, g, b, a = 1, 1, 1, 1
             self.restIcon:SetVertexColor(1, 1, 1, 1)
         end
         if self.restIcon.SetDesaturated then
@@ -130,7 +333,36 @@ function ClockModule:ApplyRestIconTexture()
         end
     end
 
-    self.restIconFrame:SetSize(self.restIcon:GetWidth(), self.restIcon:GetHeight())
+    self.restIconFrame:SetSize(size, size)
+
+    if self.restIconOutline and self.restIconOutline:IsShown() then
+        self.restIconOutline:SetVertexColor(1, 1, 1, a or 1)
+    end
+
+    if animate then
+        if self:ConfigureRestFlipbook(mode, size, r, g, b, a) then
+            self.restIcon:Hide()
+            if self.restIconOutline then
+                self.restIconOutline:Hide()
+            end
+        end
+    else
+        self:SetRestFlipbookShown(false)
+    end
+end
+
+function ClockModule:ShowRestIconOutline(path, size)
+    local outline = self.restIconOutline
+    if not outline then
+        return
+    end
+    outline:SetTexture(xb.constants.mediaPath .. path, nil, nil, "TRILINEAR")
+    outline:SetTexCoord(0, 1, 0, 1)
+    outline:SetSize(size, size)
+    if outline.SetDesaturated then
+        outline:SetDesaturated(false)
+    end
+    outline:Show()
 end
 
 local function GetServerTimeString(optFormat, calendarTime)
@@ -393,6 +625,7 @@ function ClockModule:OnDisable()
     self:UnregisterEvent("UPDATE_INSTANCE_INFO")
     self:UnregisterEvent("PLAYER_UPDATE_RESTING")
     self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    self:SetRestFlipbookShown(false)
 
     if self.clockFrame then
         self.clockFrame:SetScript("OnUpdate", nil)
@@ -472,6 +705,9 @@ function ClockModule:Refresh()
         local xOff = xb.db.profile.modules.clock.restIconXOffset or 0
         local yOff = xb.db.profile.modules.clock.restIconYOffset or 0
         self.restIconFrame:SetPoint(pos, self.clockFrame, pos, xOff, yOff)
+        if self.restFlipbook then
+            self.restFlipbook:SetFrameLevel(self.restIconFrame:GetFrameLevel() + 2)
+        end
     end
 
     self.eventText:SetFont(xb:GetFont(xb.db.profile.text.smallFontSize))
@@ -492,6 +728,13 @@ function ClockModule:CreateFrames()
     self.eventText = self.eventText or self.clockTextFrame:CreateFontString(nil, "OVERLAY")
     self.restIconFrame = self.restIconFrame or CreateFrame("Frame", nil, self.clockFrame)
     if not self.restIcon then
+        self.restIconOutline = self.restIconFrame:CreateTexture(nil, "OVERLAY")
+        self.restIconOutline:SetDrawLayer("OVERLAY", 6)
+        self.restIconOutline:ClearAllPoints()
+        self.restIconOutline:SetPoint("CENTER")
+        self.restIconOutline:Hide()
+        UnsnapTexture(self.restIconOutline)
+
         self.restIcon = self.restIconFrame:CreateTexture(nil, "OVERLAY")
         self.restIcon:SetDrawLayer("OVERLAY", 7)
         self.restIcon:ClearAllPoints()
@@ -692,6 +935,7 @@ end
 function ClockModule:UpdateResting()
     if not self.restIcon or not self.restIconFrame then return end
     if not xb.db.profile.modules.clock.showRestIcon then
+        self:SetRestFlipbookShown(false)
         self.restIconFrame:Hide()
         return
     end
@@ -705,6 +949,7 @@ function ClockModule:UpdateResting()
             maxLevel = GetMaxPlayerLevel()
         end
         if maxLevel and playerLevel >= maxLevel then
+            self:SetRestFlipbookShown(false)
             self.restIconFrame:Hide()
             return
         end
@@ -712,7 +957,9 @@ function ClockModule:UpdateResting()
 
     if IsResting and IsResting() then
         self.restIconFrame:Show()
+        self:SetRestFlipbookShown(self:ShouldAnimateRestIcon())
     else
+        self:SetRestFlipbookShown(false)
         self.restIconFrame:Hide()
     end
 end
@@ -744,12 +991,14 @@ function ClockModule:GetDefaultOptions()
         showBossesKilledInLockouts = true,
         showRestIcon = true,
         restIconTextureMode = "default",
+        restIconAnimate = true,
         restIconCustomTexture = nil,
         hideRestIconMaxLevel = false,
         restIconSize = 20,
         restIconXOffset = DEFAULT_REST_ICON_X_OFFSET,
         restIconYOffset = DEFAULT_REST_ICON_Y_OFFSET,
         restIconPosition = "TOPRIGHT",
+        restIconOutline = true,
         restIconUseCustomColor = false,
         restIconUseClassColor = false,
         restIconColor = { r = 1, g = 1, b = 1, a = 1 }
@@ -888,6 +1137,7 @@ function ClockModule:GetConfig()
                 name = L["HIDE_REST_ICON_MAX_LEVEL"],
                 order = 7,
                 type = "toggle",
+                disabled = RestIconOptionsDisabled,
                 get = function()
                     return xb.db.profile.modules.clock.hideRestIconMaxLevel;
                 end,
@@ -901,6 +1151,7 @@ function ClockModule:GetConfig()
                 name = L["TEXTURE_SIZE"],
                 order = 8,
                 type = 'range',
+                disabled = RestIconOptionsDisabled,
                 min = 10,
                 max = 64,
                 step = 1,
@@ -917,6 +1168,7 @@ function ClockModule:GetConfig()
                 name = L["POSITION"],
                 order = 9,
                 type = "select",
+                disabled = RestIconOptionsDisabled,
                 values = {
                     TOPLEFT = "TOPLEFT", TOP = "TOP", TOPRIGHT = "TOPRIGHT",
                     LEFT = "LEFT", CENTER = "CENTER", RIGHT = "RIGHT",
@@ -934,6 +1186,7 @@ function ClockModule:GetConfig()
                 name = L["X_OFFSET"],
                 order = 10,
                 type = 'range',
+                disabled = RestIconOptionsDisabled,
                 min = -100,
                 max = 100,
                 step = 1,
@@ -950,6 +1203,7 @@ function ClockModule:GetConfig()
                 name = L["Y_OFFSET"],
                 order = 11,
                 type = 'range',
+                disabled = RestIconOptionsDisabled,
                 min = -100,
                 max = 100,
                 step = 1,
@@ -967,8 +1221,9 @@ function ClockModule:GetConfig()
                 order = 11.5,
                 type = "execute",
                 disabled = function()
-                    return xb.db.profile.modules.clock.restIconXOffset == DEFAULT_REST_ICON_X_OFFSET
-                        and xb.db.profile.modules.clock.restIconYOffset == DEFAULT_REST_ICON_Y_OFFSET
+                    return RestIconOptionsDisabled()
+                        or (xb.db.profile.modules.clock.restIconXOffset == DEFAULT_REST_ICON_X_OFFSET
+                            and xb.db.profile.modules.clock.restIconYOffset == DEFAULT_REST_ICON_Y_OFFSET)
                 end,
                 func = function()
                     xb.db.profile.modules.clock.restIconXOffset = DEFAULT_REST_ICON_X_OFFSET
@@ -980,6 +1235,7 @@ function ClockModule:GetConfig()
                 name = L["CUSTOM_TEXTURE_COLOR"],
                 order = 12,
                 type = "toggle",
+                disabled = RestIconOptionsDisabled,
                 get = function()
                     return xb.db.profile.modules.clock.restIconUseCustomColor;
                 end,
@@ -994,6 +1250,7 @@ function ClockModule:GetConfig()
                 name = L["USE_CLASS_COLORS"],
                 order = 13,
                 type = "toggle",
+                disabled = RestIconOptionsDisabled,
                 get = function()
                     return xb.db.profile.modules.clock.restIconUseClassColor;
                 end,
@@ -1010,6 +1267,7 @@ function ClockModule:GetConfig()
                 name = L["COLOR"],
                 order = 14,
                 type = "color",
+                disabled = RestIconOptionsDisabled,
                 hasAlpha = true,
                 get = function()
                     local c = xb.db.profile.modules.clock.restIconColor
@@ -1037,6 +1295,7 @@ function ClockModule:GetConfig()
                 name = L["TEXTURE"],
                 order = 15,
                 type = "select",
+                disabled = RestIconOptionsDisabled,
                 values = function()
                     local custom = xb.db.profile.modules.clock.restIconCustomTexture
                     local customLabel = L["CUSTOM"]
@@ -1046,9 +1305,13 @@ function ClockModule:GetConfig()
                     end
                     local values = {
                         default = FormatMonochromeRestPreview(
-                            xb.constants.mediaPath .. "datatexts\\rest_zzz", L["DEFAULT"]),
+                            xb.constants.mediaPath .. REST_MEDIA .. "rest_zzz_fill",
+                            RestIconOutlineEnabled() and (xb.constants.mediaPath .. REST_MEDIA .. "rest_zzz_outline") or nil,
+                            L["DEFAULT"]),
                         crescent = FormatMonochromeRestPreview(
-                            xb.constants.mediaPath .. "datatexts\\rest_moon", L["CRESCENT_ICON"]),
+                            xb.constants.mediaPath .. REST_MEDIA .. "rest_moon_fill",
+                            RestIconOutlineEnabled() and (xb.constants.mediaPath .. REST_MEDIA .. "rest_moon_outline") or nil,
+                            L["CRESCENT_ICON"]),
                         blizzard = string.format("%s %s", GetBlizzardRestIconMarkup(), L["BLIZZARD_ICON"]),
                         custom = customLabel
                     }
@@ -1085,13 +1348,53 @@ function ClockModule:GetConfig()
                 set = function(_, val)
                     xb.db.profile.modules.clock.restIconTextureMode = val;
                     self:ApplyRestIconTexture();
+                    self:UpdateResting();
                     self:Refresh();
                 end
             },
+            restIconAnimate = {
+                name = L["ANIMATE_REST_ICON"],
+                order = 15.5,
+                type = "toggle",
+                disabled = RestIconOptionsDisabled,
+                get = function()
+                    return xb.db.profile.modules.clock.restIconAnimate ~= false;
+                end,
+                set = function(_, val)
+                    xb.db.profile.modules.clock.restIconAnimate = val;
+                    self:ApplyRestIconTexture();
+                    self:UpdateResting();
+                    self:Refresh();
+                end,
+                hidden = function()
+                    local mode = xb.db.profile.modules.clock.restIconTextureMode or "default"
+                    return mode ~= "default" and mode ~= "crescent"
+                end,
+            },
+            restIconOutline = {
+                name = L["REST_ICON_OUTLINE"],
+                order = 16,
+                type = "toggle",
+                disabled = RestIconOptionsDisabled,
+                get = function()
+                    return xb.db.profile.modules.clock.restIconOutline ~= false
+                end,
+                set = function(_, val)
+                    xb.db.profile.modules.clock.restIconOutline = val
+                    self:ApplyRestIconTexture()
+                    self:UpdateResting()
+                    self:Refresh()
+                end,
+                hidden = function()
+                    local mode = xb.db.profile.modules.clock.restIconTextureMode or "default"
+                    return mode ~= "default" and mode ~= "crescent"
+                end,
+            },
             restIconCustomTexture = {
                 name = L["CUSTOM_TEXTURE"],
-                order = 16,
+                order = 17,
                 type = "input",
+                disabled = RestIconOptionsDisabled,
                 get = function()
                     return xb.db.profile.modules.clock.restIconCustomTexture;
                 end,
