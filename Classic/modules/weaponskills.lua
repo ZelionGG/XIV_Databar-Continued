@@ -853,7 +853,6 @@ function WeaponSkillsModule:GetConfig()
                 name = L["TRACKED_WEAPON_SKILL"],
                 order = 3,
                 type = "select",
-                width = "full",
                 values = SkillValues,
                 sorting = function()
                     local order = { "equipped" }
