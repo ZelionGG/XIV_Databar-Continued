@@ -20,6 +20,7 @@ local CUSTOM_FLIPBOOK_DURATION = 3.6
 local CUSTOM_FLIPBOOK_ROWS = 4
 local CUSTOM_FLIPBOOK_COLS = 8
 local CUSTOM_FLIPBOOK_FRAMES = 32
+local REST_MEDIA = "datatexts\\rest\\"
 
 local function GetMonochromeRestPreviewRGB()
     local clockDb = xb.db.profile.modules.clock
@@ -189,7 +190,7 @@ function ClockModule:ConfigureRestFlipbook(mode, size, r, g, b, a)
             frame.outline:Hide()
             ApplyFlipGrid(frame.flip, 7, 6, 42, REST_FLIPBOOK_DURATION)
         else
-            local base = (mode == "crescent") and "datatexts\\rest_moon_flipbook" or "datatexts\\rest_zzz_flipbook"
+            local base = REST_MEDIA .. ((mode == "crescent") and "rest_moon_flipbook" or "rest_zzz_flipbook")
             frame.texture:SetTexture(xb.constants.mediaPath .. base .. "_fill", nil, nil, "TRILINEAR")
             frame.texture:SetTexCoord(0, 1, 0, 1)
             frame.outline:SetTexture(xb.constants.mediaPath .. base .. "_outline", nil, nil, "TRILINEAR")
@@ -266,12 +267,12 @@ function ClockModule:ApplyRestIconTexture()
         self.restIcon:Show()
     elseif mode == "crescent" then
         isMonochromeIcon = true
-        self.restIcon:SetTexture(xb.constants.mediaPath .. "datatexts\\rest_moon_fill", nil, nil, "TRILINEAR")
+        self.restIcon:SetTexture(xb.constants.mediaPath .. REST_MEDIA .. "rest_moon_fill", nil, nil, "TRILINEAR")
         self.restIcon:SetTexCoord(0, 1, 0, 1)
         self.restIcon:SetSize(size, size)
         self.restIcon:Show()
         if RestIconOutlineEnabled() then
-            self:ShowRestIconOutline("datatexts\\rest_moon_outline", size)
+            self:ShowRestIconOutline(REST_MEDIA .. "rest_moon_outline", size)
         end
     elseif mode == "blizzard" then
         -- Blizzard icon: modern atlas then classic fallback texture
@@ -292,12 +293,12 @@ function ClockModule:ApplyRestIconTexture()
     else
         -- default: built-in monochrome white stacked ZZZ icon
         isMonochromeIcon = true
-        self.restIcon:SetTexture(xb.constants.mediaPath .. "datatexts\\rest_zzz_fill", nil, nil, "TRILINEAR")
+        self.restIcon:SetTexture(xb.constants.mediaPath .. REST_MEDIA .. "rest_zzz_fill", nil, nil, "TRILINEAR")
         self.restIcon:SetTexCoord(0, 1, 0, 1)
         self.restIcon:SetSize(size, size)
         self.restIcon:Show()
         if RestIconOutlineEnabled() then
-            self:ShowRestIconOutline("datatexts\\rest_zzz_outline", size)
+            self:ShowRestIconOutline(REST_MEDIA .. "rest_zzz_outline", size)
         end
     end
 
@@ -1304,12 +1305,12 @@ function ClockModule:GetConfig()
                     end
                     local values = {
                         default = FormatMonochromeRestPreview(
-                            xb.constants.mediaPath .. "datatexts\\rest_zzz_fill",
-                            RestIconOutlineEnabled() and (xb.constants.mediaPath .. "datatexts\\rest_zzz_outline") or nil,
+                            xb.constants.mediaPath .. REST_MEDIA .. "rest_zzz_fill",
+                            RestIconOutlineEnabled() and (xb.constants.mediaPath .. REST_MEDIA .. "rest_zzz_outline") or nil,
                             L["DEFAULT"]),
                         crescent = FormatMonochromeRestPreview(
-                            xb.constants.mediaPath .. "datatexts\\rest_moon_fill",
-                            RestIconOutlineEnabled() and (xb.constants.mediaPath .. "datatexts\\rest_moon_outline") or nil,
+                            xb.constants.mediaPath .. REST_MEDIA .. "rest_moon_fill",
+                            RestIconOutlineEnabled() and (xb.constants.mediaPath .. REST_MEDIA .. "rest_moon_outline") or nil,
                             L["CRESCENT_ICON"]),
                         blizzard = string.format("%s %s", GetBlizzardRestIconMarkup(), L["BLIZZARD_ICON"]),
                         custom = customLabel
