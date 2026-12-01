@@ -428,6 +428,11 @@ compat.features = {
         -- Individual weapon skills were removed in Cataclysm.
         available = compat.isClassicEra or compat.isTBC or compat.isForever,
     },
+    clock = {
+        -- PlayerFrame.xml PlayerRestLoop (UI-HUD-UnitFrame-Player-Rest-Flipbook).
+        -- Classic, TBC and MoP only have the static UI-StateIcon.
+        restFlipbook = compat.isMainline or compat.isForever,
+    },
 }
 
 -- AceGUI CheckBox calls the FrameXML helper SetDesaturation(texture, desat).
