@@ -127,8 +127,8 @@ L["SHOW_SHOP_BUTTON"] = "Afficher le bouton Boutique"
 L["SHOW_HELP_BUTTON"] = "Afficher le bouton Aide"
 L["SHOW_HOUSING_BUTTON"] = "Afficher le bouton Logis"
 L["NO_INFO"] = "Pas d'information"
-L["Alliance"] = FACTION_ALLIANCE
-L["Horde"] = FACTION_HORDE
+-- TODO: L["Alliance"] = FACTION_ALLIANCE
+-- TODO: L["Horde"] = FACTION_HORDE
 L["DISABLE_TOOLTIPS_IN_COMBAT"] = "Masquer les infobulles en combat"
 
 L["DURABILITY_WARNING_THRESHOLD"] = "Seuil d'avertissement de durabilité"
@@ -147,7 +147,7 @@ L["SET_AUDIO_OUTPUT"] = "Choisir la sortie audio"
 L["NO_AUDIO_OUTPUT_DEVICES"] = "Aucun périphérique audio"
 
 -- DataBrokers
-L["DATABROKERS"] = "DataBrokers"
+-- TODO: L["DATABROKERS"] = "DataBrokers"
 L["DATABROKERS_PLUGINS"] = "Plugins DataBroker"
 L["DATABROKERS_NONE_AVAILABLE"] = "Aucun plugin DataBroker détecté. Activez un addon LibDataBroker pour le voir ici."
 L["DATABROKERS_SHOW_ICON"] = "Afficher l'icône"
@@ -173,7 +173,7 @@ L["REST_ICON"] = "Icône de repos"
 L["SHOW_REST_ICON"] = "Afficher l'icône de repos"
 L["TEXTURE"] = "Texture" -- @no-translate
 L["ANIMATE_REST_ICON"] = "Animer l'icône de repos"
-L["REST_ICON_OUTLINE"] = "Contour noir"
+L["REST_ICON_OUTLINE"] = "Contour de l'icône de repos"
 L["DEFAULT"] = "Par défaut"
 L["CRESCENT_ICON"] = "Croissant de lune"
 L["BLIZZARD_ICON"] = "Icône Blizzard"
@@ -363,7 +363,7 @@ L["EXPORT_PROFILE_DESC"] = "Exporter les paramètres du profil actuel"
 L["IMPORT_PROFILE"] = "Importer un profil"
 L["IMPORT_PROFILE_DESC"] = "Importer un profil d'un autre joueur"
 
-L["PROFILE_SETUP_HEADER"] = "XIV_Databar Continued"
+-- TODO: L["PROFILE_SETUP_HEADER"] = "XIV_Databar Continued"
 L["PROFILE_SETUP_TEXT"] = "Le système de profils a été migré : ce personnage utilise encore l'ancien profil partagé Default.\n\nChoisissez comment ce personnage doit continuer :\n- |cffffd100Garder le profil actuel :|r rester sur le profil partagé Default (recommandé)\n- |cffffd100Copier le profil partagé :|r profil personnel basé sur vos réglages partagés actuels\n- |cffffd100Créer un profil vide :|r profil personnel avec les réglages par défaut (réinitialise ce personnage)\n\nVous pourrez aussi gérer les profils plus tard dans les paramètres Profiles."
 L["PROFILE_SETUP_CURRENT"] = "Profil actuel : %s"
 L["PROFILE_SETUP_NEW_BLANK"] = "Créer un profil vide"
