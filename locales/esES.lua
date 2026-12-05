@@ -174,12 +174,17 @@ L["CLOCK_LOCKOUTS_HEADER"] = "Registros"
 L["REST_ICON"] = "Icono de descansa"
 L["SHOW_REST_ICON"] = "Mostrar icono de descansa"
 L["TEXTURE"] = "Textura"
+L["ANIMATE_REST_ICON"] = "Animate Rest Icon" -- TODO
+L["REST_ICON_OUTLINE"] = "Outline Rest Icon" -- TODO
 L["DEFAULT"] = "Predeterminado"
+L["CRESCENT_ICON"] = "Crescent" -- TODO
+L["BLIZZARD_ICON"] = "Blizzard Icon" -- TODO
 L["CUSTOM"] = "Personalizado"
 L["CUSTOM_TEXTURE"] = "Textura personalizado"
 L["HIDE_REST_ICON_MAX_LEVEL"] = "Ocultar a nivel máximo"
 L["TEXTURE_SIZE"] = "Tamaño de textura"
 L["POSITION"] = "Posición"
+L["RESET_DEFAULT_OFFSETS"] = "Reset Default Offsets" -- TODO
 L["CUSTOM_TEXTURE_COLOR"] = "Color personalizado"
 L["COLOR"] = "Color"
 
@@ -195,6 +200,12 @@ L["SHOW_FREE_BAG_SPACE"] = "Mostrar huecos en bolsas"
 L["SHOW_OTHER_REALMS"] = "Mostrar otros reinos"
 L["ALWAYS_SHOW_SILVER_COPPER"] = "Siempre mostrar Plata y Cobre"
 L["SHORTEN_GOLD"] = "Acortar oro"
+L["THOUSANDS_SEPARATOR"] = "Thousands Separator" -- TODO
+L["THOUSANDS_SEPARATOR_AUTO"] = "Automatic" -- TODO
+L["THOUSANDS_SEPARATOR_SPACE"] = "Space (1 234 567)" -- TODO
+L["THOUSANDS_SEPARATOR_COMMA"] = "Comma (1,234,567)" -- TODO
+L["THOUSANDS_SEPARATOR_PERIOD"] = "Period (1.234.567)" -- TODO
+L["THOUSANDS_SEPARATOR_NONE"] = "None (1234567)" -- TODO
 L["TOGGLE_BAGS"] = "Mostrar/Ocultar bolsas"
 L["SESSION_TOTAL"] = "Total de sesión"
 L["DAILY_TOTAL"] = "Total de hoy"
@@ -242,6 +253,13 @@ L["FLASH_PARAGON_REWARD"] = "Destella en recompensa de reputación de dechado"
 L["PROGRESS"] = "Progreso"
 L["RANK"] = "Rango"
 L["PARAGON"] = "Dechado"
+
+-- Weapon skills
+L["WEAPON_SKILLS"] = "Weapon Skills" -- TODO
+L["EQUIPPED_WEAPON"] = "Equipped Weapon" -- TODO
+L["SHOW_LAST_WEAPON_SKILL"] = "Show Last Increased Weapon Skill" -- TODO
+L["TRACKED_WEAPON_SKILL"] = "Tracked Weapon Skill" -- TODO
+L["CLASS_COLOR_WEAPON_SKILLS"] = "Use Class Color for Weapon Skills Bar" -- TODO
 
 -- Tradeskills
 L["USE_CLASS_COLORS"] = "Usa colores de clase"
