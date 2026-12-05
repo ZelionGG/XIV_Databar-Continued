@@ -3,4 +3,5 @@
 
     <Script file="Vanilla/travel.lua" />
     <Script file="micromenu.lua" />
+    <Script file="weaponskills.lua" />
   </Ui>

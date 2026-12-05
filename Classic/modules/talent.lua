@@ -39,10 +39,79 @@ local function GetTalentTabInfoCompat(index, isInspect, isPet, groupIndex)
 end
 
 local function GetTalentGroupCount()
+    -- Forever's talent frame unlocks the second build with GetNumSpecGroups.
+    -- GetNumTalentGroups is not provided on Camelot.
+    if compat.isForever and GetNumSpecGroups then
+        return GetNumSpecGroups() or 1
+    end
     if GetNumTalentGroups then
         return GetNumTalentGroups()
     end
     return 1
+end
+
+-- Forever spends points on C_Traits groups inside one class tree.
+-- GetSpecializationInfo.pointsSpent stays 0, so the classic tab scan never
+-- finds a name. Each dual-spec build has its own combat config.
+local function GetForeverGroupSpec(groupIndex)
+    if not (C_SpecializationInfo and C_ClassTalents and C_Traits
+        and C_SpecializationInfo.GetSpecialization
+        and C_SpecializationInfo.GetSpecializationInfo
+        and C_SpecializationInfo.GetCombatConfigIDForSpecGroup
+        and C_ClassTalents.GetTraitTreeForSpec
+        and C_Traits.GetGroupDisplayInfoByTreeID
+        and C_Traits.GetGroupCurrencyInfo) then
+        return nil
+    end
+
+    local specIndex = C_SpecializationInfo.GetSpecialization()
+    if not specIndex then
+        return "Not set", 1
+    end
+    local specId = C_SpecializationInfo.GetSpecializationInfo(specIndex)
+    if not specId or specId == 0 then
+        return "Not set", 1
+    end
+    local treeID = C_ClassTalents.GetTraitTreeForSpec(specId)
+    if not treeID then
+        return "Not set", 1
+    end
+    local displayInfos = C_Traits.GetGroupDisplayInfoByTreeID(treeID)
+    if not displayInfos or #displayInfos == 0 then
+        return "Not set", 1
+    end
+
+    local groupIDs = {}
+    for i, displayInfo in ipairs(displayInfos) do
+        groupIDs[i] = displayInfo.groupID
+    end
+
+    local spentByGroup = {}
+    local configID = C_SpecializationInfo.GetCombatConfigIDForSpecGroup(groupIndex)
+    if configID then
+        local groupInfos = C_Traits.GetGroupCurrencyInfo(configID, groupIDs)
+        if groupInfos then
+            for _, groupInfo in ipairs(groupInfos) do
+                local currencyInfo = groupInfo.currencyInfos and groupInfo.currencyInfos[1]
+                if currencyInfo then
+                    spentByGroup[groupInfo.traitNodeGroupID] = currencyInfo.spent or 0
+                end
+            end
+        end
+    end
+
+    local name = "Not set"
+    local activeTab = 1
+    local highestPoints = 0
+    for i, displayInfo in ipairs(displayInfos) do
+        local spent = spentByGroup[displayInfo.groupID] or 0
+        if spent > highestPoints and displayInfo.displayName and displayInfo.displayName ~= "" then
+            highestPoints = spent
+            name = displayInfo.displayName
+            activeTab = i
+        end
+    end
+    return name, activeTab
 end
 
 local function GetActiveTalentGroupCompat()
@@ -176,6 +245,13 @@ end
 
 local function GetVanillaActiveSpec()
     local active = GetActiveTalentGroupCompat()
+    if compat.isForever then
+        local name, activeTab = GetForeverGroupSpec(active)
+        if name then
+            return active, name, activeTab
+        end
+    end
+
     local highestPoints1, name1, activeTab1 = 0, "", 1
     local highestPoints2, name2, activeTab2 = 0, "", 1
 
@@ -609,16 +685,22 @@ function TalentModule:CreateSpecPopupVanilla()
 
     local numSpecs = GetTalentGroupCount()
     for i = 1, numSpecs do
-        local name = "Not set"
-        local activeTab = 1
-        local highestPoints = 0
-        for tabIndex = 1, GetTalentTabCount() do
-            local _, specName, _, _, pointsSpent = GetTalentTabInfoCompat(tabIndex, false, false, i)
-            pointsSpent = tonumber(pointsSpent) or 0
-            if pointsSpent > highestPoints then
-                highestPoints = pointsSpent
-                name = specName or "Not set"
-                activeTab = tabIndex
+        local name, activeTab
+        if compat.isForever then
+            name, activeTab = GetForeverGroupSpec(i)
+        end
+        if not name then
+            name = "Not set"
+            activeTab = 1
+            local highestPoints = 0
+            for tabIndex = 1, GetTalentTabCount() do
+                local _, specName, _, _, pointsSpent = GetTalentTabInfoCompat(tabIndex, false, false, i)
+                pointsSpent = tonumber(pointsSpent) or 0
+                if pointsSpent > highestPoints then
+                    highestPoints = pointsSpent
+                    name = specName or "Not set"
+                    activeTab = tabIndex
+                end
             end
         end
 

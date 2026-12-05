@@ -16,6 +16,13 @@ local function IsUsableAnchor(frame)
     return frame and frame:IsShown() and frame:GetWidth() > 0
 end
 
+local THOUSANDS_SEPARATORS = {
+    space = " ",
+    comma = ",",
+    period = ".",
+    none = "",
+}
+
 local function shortenNumber(num)
     if num < 1000 then
         return tostring(num)
@@ -26,6 +33,56 @@ local function shortenNumber(num)
     else
         return format("%.3f" .. L["B"], num / 1000000000)
     end
+end
+
+local function groupGoldDigits(gold, separator)
+    gold = floor(abs(tonumber(gold) or 0))
+    if gold < 1000 then
+        return format("%d", gold)
+    end
+
+    local parts = {}
+    repeat
+        local chunk = gold % 1000
+        gold = floor(gold / 1000)
+        if gold > 0 then
+            parts[#parts + 1] = format("%03d", chunk)
+        else
+            parts[#parts + 1] = format("%d", chunk)
+        end
+    until gold <= 0
+
+    local grouped = parts[#parts]
+    for i = #parts - 1, 1, -1 do
+        if separator ~= "" then
+            grouped = grouped .. separator
+        end
+        grouped = grouped .. parts[i]
+    end
+    return grouped
+end
+
+local function formatGoldAmount(gold)
+    gold = floor(abs(tonumber(gold) or 0))
+    local choice = xb.db.profile.modules.gold.thousandsSeparator or "auto"
+    local separator = THOUSANDS_SEPARATORS[choice]
+    if separator == nil then
+        return BreakUpLargeNumbers(gold)
+    end
+    return groupGoldDigits(gold, separator)
+end
+
+local function applyLeadingGoldSeparator(textureString, rawGold)
+    if xb.db.profile.modules.gold.shortThousands then
+        return textureString
+    end
+
+    rawGold = groupGoldDigits(rawGold, "")
+    local grouped = tostring(formatGoldAmount(rawGold))
+    if grouped == rawGold then
+        return textureString
+    end
+    return (textureString:gsub("^" .. rawGold .. "|T", grouped .. "|T", 1))
 end
 
 local function moneyWithTexture(amount, isNegative)
@@ -55,6 +112,8 @@ local function moneyWithTexture(amount, isNegative)
     if shortThousands then
         local shortGold = shortenNumber(tonumber(amount))
         amountStringTexture = amountStringTexture:gsub(amount .. "|T", shortGold .. "|T")
+    else
+        amountStringTexture = applyLeadingGoldSeparator(amountStringTexture, amount)
     end
 
     return isNegative and negativeSign .. amountStringTexture or amountStringTexture
@@ -584,19 +643,19 @@ function GoldModule:ShowTooltipMainline()
 end
 
 function GoldModule:FormatGold(money)
+    local gold = floor(abs(money / 10000))
     if xb.db.profile.modules.gold.showSmallCoins then
-        return GetCoinTextureString(money)
-    else
-        local gold = floor(abs(money / 10000))
-        if xb.db.profile.modules.gold.shortThousands then
-            if gold >= 1000000 then
-                return format("%.1fM", gold / 1000000) .. "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t"
-            elseif gold >= 1000 then
-                return format("%.1fK", gold / 1000) .. "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t"
-            end
-        end
-        return gold .. "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t"
+        return applyLeadingGoldSeparator(GetCoinTextureString(money), gold)
     end
+
+    if xb.db.profile.modules.gold.shortThousands then
+        if gold >= 1000000 then
+            return format("%.1fM", gold / 1000000) .. "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t"
+        elseif gold >= 1000 then
+            return format("%.1fK", gold / 1000) .. "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t"
+        end
+    end
+    return tostring(formatGoldAmount(gold)) .. "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t"
 end
 
 function GoldModule:FormatSignedGold(money)
@@ -633,10 +692,10 @@ function GoldModule:FormatCoinText(money)
     local g, s, c = self:SeparateCoins(money)
 
     if showSC then
-        return (shortThousands and shortenNumber(g) or BreakUpLargeNumbers(g)) .. GOLD_AMOUNT_SYMBOL .. ' ' .. s ..
+        return (shortThousands and shortenNumber(g) or formatGoldAmount(g)) .. GOLD_AMOUNT_SYMBOL .. ' ' .. s ..
                    SILVER_AMOUNT_SYMBOL .. ' ' .. c .. COPPER_AMOUNT_SYMBOL
     else
-        return g > 0 and (shortThousands and shortenNumber(g) .. GOLD_AMOUNT_SYMBOL) or BreakUpLargeNumbers(g) ..
+        return g > 0 and (shortThousands and shortenNumber(g) .. GOLD_AMOUNT_SYMBOL) or formatGoldAmount(g) ..
                    GOLD_AMOUNT_SYMBOL
     end
 end
@@ -757,6 +816,7 @@ function GoldModule:GetDefaultOptions()
         showSmallCoins = false,
         showFreeBagSpace = true,
         shortThousands = false,
+        thousandsSeparator = "auto",
         hideCharUnderThreshold = false,
         hideCharUnderThresholdAmount = 0,
         showTokenPrice = true,
@@ -813,6 +873,32 @@ function GoldModule:GetConfig()
                 xb.db.profile.modules.gold.shortThousands = val
                 self:Refresh()
             end
+        },
+        thousandsSeparator = {
+            name = L["THOUSANDS_SEPARATOR"],
+            order = 2.5,
+            type = "select",
+            style = "dropdown",
+            values = {
+                auto = L["THOUSANDS_SEPARATOR_AUTO"],
+                space = L["THOUSANDS_SEPARATOR_SPACE"],
+                comma = L["THOUSANDS_SEPARATOR_COMMA"],
+                period = L["THOUSANDS_SEPARATOR_PERIOD"],
+                none = L["THOUSANDS_SEPARATOR_NONE"],
+            },
+            sorting = function()
+                return { "auto", "space", "comma", "period", "none" }
+            end,
+            hidden = function()
+                return xb.db.profile.modules.gold.shortThousands
+            end,
+            get = function()
+                return xb.db.profile.modules.gold.thousandsSeparator or "auto"
+            end,
+            set = function(_, val)
+                xb.db.profile.modules.gold.thousandsSeparator = val
+                self:Refresh()
+            end,
         },
         showFreeBagSpace = {
             name = L["SHOW_FREE_BAG_SPACE"],

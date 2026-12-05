@@ -1,25 +1,18 @@
 # XIV_Databar Continued
 
-## [5.9](https://github.com/ZelionGG/XIV_Databar-Continued/releases/tag/5.9) (2026-10-15)
+## [5.10.1](https://github.com/ZelionGG/XIV_Databar-Continued/releases/tag/5.10.1) (2026-12-02)
 
-[Full Changelog](https://github.com/ZelionGG/XIV_Databar-Continued/compare/5.8...5.9) [Previous Releases](https://github.com/ZelionGG/XIV_Databar-Continued/releases)
+[Full Changelog](https://github.com/ZelionGG/XIV_Databar-Continued/compare/5.10...5.10.1) [Previous Releases](https://github.com/ZelionGG/XIV_Databar-Continued/releases)
 
-> **Version 5.9 - Professions, Talents & 12.1.5**
+> **Version 5.10.1**
 >
-> This update adds secondary professions to the **Tradeskill** module.
-> It also fixes the **Loadout switcher** in the **Talents** module (hopefully), LUA errors in **Travel**, the **Tradeskill** module on Forever, and updates the TOC for patch 12.1.5.
+> This update adds an optional animation and an optional black outline to the rest icon on the **Clock** module. The outline stays black when the icon is colored. The tracked weapon skill dropdown no longer stretches across the options.
 
 ### _Global :_
 
-- 🆕 _**NEW** -_ Added secondary professions (cooking, fishing, archaeology and first aid) to the **Tradeskill** module, with the **Show Secondary Professions** option and the **Show Profession Names** option.
+- 🆕 _**NEW** -_ The rest icon on the **Clock** module has an optional animation for the default and crescent textures. Retail and Forever play Blizzard's rest loop on the default icon. Classic Era, TBC, MoP, and the crescent texture use the addon's animation.
+- 🆕 _**NEW** -_ The rest icon on the **Clock** module has an optional black outline that is not tinted with the icon color.
 
-### _Retail :_
+### _Classic :_
 
-- 🛠️ _**IMPROVEMENT** -_ TOC update for patch 12.1.5.
-- 🐞 _**BUGFIX** -_ Fixed the **Loadout switcher** in the **Talents** module not showing the active loadout, not returning to it when a talent change is cancelled, and not responding the first time it is enabled.
-- 🐞 _**BUGFIX** -_ Fixed a LUA error in the **Travel** module caused by a removed API.
-- 🐞 _**BUGFIX** -_ Fixed a LUA error in **Travel** tooltips during combat.
-
-### _Forever :_
-
-- 🐞 _**BUGFIX** -_ Fixed a LUA error in the **Tradeskill** module which hid the **Currency** module and its XP bar.
+- 🛠️ _**IMPROVEMENT** -_ The tracked weapon skill dropdown no longer uses the full width of the options.

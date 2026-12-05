@@ -6,6 +6,27 @@ local IsAddOnLoaded = (compat and compat.IsAddOnLoaded) or (C_AddOns and C_AddOn
 
 local VolumeModule = xb:NewModule("VolumeModule", 'AceEvent-3.0')
 
+local function VolumeAnchor()
+  local relativeAnchorPoint = 'RIGHT'
+  local xOffset = xb.db.profile.general.moduleSpacing
+  local weaponFrame = xb:GetFrame('weaponSkillFrame')
+  if weaponFrame and weaponFrame:IsShown() and weaponFrame:GetWidth() > 0 then
+    return weaponFrame, relativeAnchorPoint, xOffset
+  end
+
+  local parentFrame = xb:GetFrame('armorFrame')
+  if not xb.db.profile.modules.armor.enabled then
+    parentFrame = xb:GetFrame('microMenuFrame')
+    if not xb.db.profile.modules.microMenu.enabled then
+      parentFrame = xb:GetFrame('bar')
+      relativeAnchorPoint = 'LEFT'
+      xOffset = 0
+    end
+  end
+
+  return parentFrame, relativeAnchorPoint, xOffset
+end
+
 local function hasOutputDriverSupport()
   return type(Sound_GameSystem_GetNumOutputDrivers) == "function"
 end
@@ -115,18 +136,7 @@ function VolumeModule:CreateModuleFrame()
   self.outputPopup:Hide()
 
 if not xb:ApplyModuleFreePlacement('MasterVolume', self.frame) then
-		local relativeAnchorPoint = 'RIGHT'
-		local xOffset = xb.db.profile.general.moduleSpacing
-		local parentFrame = xb:GetFrame('armorFrame')
-		if not xb.db.profile.modules.armor.enabled then
-			parentFrame=xb:GetFrame('microMenuFrame')
-			if not xb.db.profile.modules.microMenu.enabled then
-				parentFrame=xb:GetFrame('bar')
-				relativeAnchorPoint = 'LEFT'
-				xOffset = 0
-			end
-		end
-
+		local parentFrame, relativeAnchorPoint, xOffset = VolumeAnchor()
 		self.frame:SetPoint('LEFT', parentFrame, relativeAnchorPoint, xOffset, 0)
 	end
 
@@ -388,17 +398,7 @@ function VolumeModule:Refresh()
       self.frame:Show()
       return
     end
-    local relativeAnchorPoint = 'RIGHT'
-    local xOffset = xb.db.profile.general.moduleSpacing
-    local parentFrame = xb:GetFrame('armorFrame')
-    if not xb.db.profile.modules.armor.enabled then
-      parentFrame = xb:GetFrame('microMenuFrame')
-      if not xb.db.profile.modules.microMenu.enabled then
-        parentFrame = xb:GetFrame('bar')
-        relativeAnchorPoint = 'LEFT'
-        xOffset = 0
-      end
-    end
+    local parentFrame, relativeAnchorPoint, xOffset = VolumeAnchor()
     self.frame:ClearAllPoints()
     self.frame:SetPoint('LEFT', parentFrame, relativeAnchorPoint, xOffset, 0)
     self.frame:EnableMouseWheel(xb.db.profile.modules.MasterVolume.enableMouseWheel)
