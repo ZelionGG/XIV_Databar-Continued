@@ -636,9 +636,9 @@ function MenuModule:GetMicroButtonLockText(name)
     if not micro or not micro.IsEnabled then
         return nil
     end
-    if micro.UpdateMicroButton then
-        micro:UpdateMicroButton()
-    end
+    -- Do not call UpdateMicroButton. Classic StoreMicroButtonMixin calls
+    -- C_StorePublic.IsDisabledByParentalControls, which is not in the Classic
+    -- C_StorePublic API, and the mixin Show()/Hide()s Blizzard buttons.
     if micro:IsEnabled() then
         return nil
     end

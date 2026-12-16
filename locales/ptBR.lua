@@ -214,7 +214,6 @@ L["GOLD_ROUNDED_VALUES"] = "Valores arredondados de ouro"
 -- TODO: L["HIDE_CHAR_UNDER_THRESHOLD_AMOUNT"] = "Threshold"
 
 -- Currency
-L["SHOW_XP_BAR_BELOW_MAX_LEVEL"] = "Mostrar barra de XP abaixo do nível máximo"
 L["CLASS_COLORS_XP_BAR"] = "Usar cores de classe para a barra de XP"
 L["SHOW_TOOLTIPS"] = "Mostrar informações"
 L["TEXT_ON_RIGHT"] = "Texto à Direita"

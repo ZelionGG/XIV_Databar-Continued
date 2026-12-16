@@ -216,7 +216,6 @@ L["HIDE_CHAR_UNDER_THRESHOLD"] = "Hide Characters Under Threshold"
 L["HIDE_CHAR_UNDER_THRESHOLD_AMOUNT"] = "Threshold"
 
 -- Currency
-L["SHOW_XP_BAR_BELOW_MAX_LEVEL"] = "Show XP Bar Below Max Level"
 L["CLASS_COLORS_XP_BAR"] = "Use Class Colors for XP Bar"
 L["SHOW_TOOLTIPS"] = "Show Tooltips"
 L["TEXT_ON_RIGHT"] = "Text on Right"

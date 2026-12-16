@@ -610,6 +610,7 @@ function ReputationModule:Refresh()
     local db = xb.db.profile
     if not db.modules.reputation.enabled then
         self:Disable();
+        self:SendMessage('XIVBar_ReputationFrameUpdated')
         return;
     end
 
@@ -626,6 +627,7 @@ function ReputationModule:Refresh()
             self.reputationRewardCheck:Hide()
         end
         self:SetParagonRewardFlash(false)
+        self:SendMessage('XIVBar_ReputationFrameUpdated')
         return;
     end
 
@@ -727,6 +729,7 @@ function ReputationModule:Refresh()
     self:SetParagonRewardFlash(shouldFlashParagonReward)
 
     if xb:ApplyModuleFreePlacement('reputation', self.reputationFrame) then
+        self:SendMessage('XIVBar_ReputationFrameUpdated')
         return
     end
 
@@ -756,6 +759,7 @@ function ReputationModule:Refresh()
     self.reputationFrame:ClearAllPoints()
     self.reputationFrame:SetPoint('LEFT', anchorFrame, relativeAnchorPoint,
                                   xOffset, 0)
+    self:SendMessage('XIVBar_ReputationFrameUpdated')
 end
 
 function ReputationModule:CreateFrames()

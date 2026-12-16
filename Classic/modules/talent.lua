@@ -915,9 +915,7 @@ function TalentModule:GetTalentLockText()
     if not micro or not micro.IsEnabled then
         return nil
     end
-    if micro.UpdateMicroButton then
-        micro:UpdateMicroButton()
-    end
+    -- Do not call UpdateMicroButton; see MenuModule:GetMicroButtonLockText.
     if micro:IsEnabled() then
         return nil
     end

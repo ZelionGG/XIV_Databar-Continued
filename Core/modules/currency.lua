@@ -11,22 +11,20 @@ local AceConfigDialog = LibStub("AceConfigDialog-3.0", true)
 
 local GetBackpackCurrencyInfo = C_CurrencyInfo.GetBackpackCurrencyInfo or GetBackpackCurrencyInfo
 
-local function GetMaxLevel()
-    if _G.GetMaxPlayerLevel then
-        return _G.GetMaxPlayerLevel()
-    end
-    if _G.GetMaxLevelForExpansionLevel and _G.GetExpansionLevel then
-        return GetMaxLevelForExpansionLevel(GetExpansionLevel())
-    end
-    return MAX_PLAYER_LEVEL or 60
-end
-
 local function ShouldUseSelectedCurrencies()
     return not compat.isClassicOrTBC and not compat.isForever
 end
 
 function CurrencyModule:GetName()
     return CURRENCY;
+end
+
+function CurrencyModule:IsFeatureAvailable()
+    return compat.features
+        and compat.features.currency
+        and compat.features.currency.available
+        and true
+        or false
 end
 
 function CurrencyModule:OnInitialize()
@@ -41,13 +39,13 @@ function CurrencyModule:OnInitialize()
     self.curIcons = {}
     self.curText = {}
     self.rerollItems = self.rerollItems or {}
-    self.oldXp = nil
-    self.lastXp = 0
-    self.killsRemaining = 0
-    self.xpGained = 0
 end
 
 function CurrencyModule:OnEnable()
+    if not self:IsFeatureAvailable() then
+        return
+    end
+
     if self.currencyFrame == nil then
         -- Use a Button frame so RegisterForClicks is available (RegisterFrameEvents)
         self.currencyFrame = CreateFrame("BUTTON", nil, xb:GetFrame('bar'))
@@ -106,14 +104,14 @@ function CurrencyModule:ToggleCurrencyOptions()
 end
 
 function CurrencyModule:OnDisable()
-    self.currencyFrame:Hide()
+    if self.currencyFrame then
+        self.currencyFrame:Hide()
+    end
     if self.currencyRetryTicker then
         self.currencyRetryTicker:Cancel()
         self.currencyRetryTicker = nil
     end
     self:UnregisterEvent('CURRENCY_DISPLAY_UPDATE')
-    self:UnregisterEvent('PLAYER_XP_UPDATE')
-    self:UnregisterEvent('PLAYER_LEVEL_UP')
 end
 
 function CurrencyModule:GetSelectedCurrencyLookup()
@@ -228,18 +226,13 @@ end
 
 function CurrencyModule:Refresh()
     local db = xb.db.profile
-    xb.constants.playerLevel = UnitLevel("player")
-    local maxLevel = GetMaxLevel()
-    local effectiveMaxLevel = (_G.GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion()) or maxLevel
-    local xpLocked = IsXPUserDisabled() or (UnitXPMax('player') or 0) <= 0
-    if InCombatLockdown() then
-        if xb.constants.playerLevel < effectiveMaxLevel and db.modules.currency.showXPbar and not xpLocked then
-            self.xpBar:SetMinMaxValues(0, UnitXPMax('player'))
-            self.xpBar:SetValue(UnitXP('player'))
-            self.xpText:SetFont(xb:GetFont(db.text.fontSize))
-            self.xpText:SetTextColor(xb:GetColor('normal'))
-            self.xpText:SetText(string.upper(LEVEL .. ' ' .. UnitLevel("player") .. ' ' .. UnitClass('player')))
+    if not self:IsFeatureAvailable() then
+        if self.currencyFrame then
+            self.currencyFrame:Hide()
         end
+        return
+    end
+    if InCombatLockdown() then
         return
     end
     if self.currencyFrame == nil then
@@ -254,111 +247,64 @@ function CurrencyModule:Refresh()
     for i = 1, 3 do
         self.curButtons[i]:Hide()
     end
-    self.xpFrame:Hide()
     self.moduleIconFrame:Hide()
 
-    if xb.constants.playerLevel < effectiveMaxLevel and db.modules.currency.showXPbar and not xpLocked then
-        local textHeight = floor((xb:GetHeight() - 4) / 2)
-        local barHeight = (iconSize - textHeight - 2)
-        if barHeight < 2 then
-            barHeight = 2
-        end
-        local barYOffset = floor((xb:GetHeight() - iconSize) / 2)
-        if barYOffset < 0 then
-            barYOffset = 0
-        end
-        self.xpIcon:SetTexture(xb.constants.mediaPath .. 'datatexts\\exp')
-        self.xpIcon:SetSize(iconSize, iconSize)
-        self.xpIcon:ClearAllPoints()
-        self.xpIcon:SetPoint('LEFT')
-        self.xpIcon:SetVertexColor(xb:GetColor('normal'))
-
-        self.xpText:SetFont(xb:GetFont(db.text.fontSize))
-        self.xpText:SetTextColor(xb:GetColor('normal'))
-        self.xpText:SetText(string.upper(LEVEL .. ' ' .. UnitLevel("player") .. ' ' .. UnitClass('player')))
-        self.xpText:ClearAllPoints()
-        self.xpText:SetPoint('TOPLEFT', self.xpIcon, 'TOPRIGHT', 5, 0)
-
-        self.xpBar:SetStatusBarTexture("Interface/BUTTONS/WHITE8X8")
-        if db.modules.currency.xpBarCC then
-            local rPerc, gPerc, bPerc = xb:GetClassColors()
-            self.xpBar:SetStatusBarColor(rPerc, gPerc, bPerc, 1)
-        else
-            self.xpBar:SetStatusBarColor(xb:GetColor('normal'))
-        end
-        self.xpBar:SetMinMaxValues(0, UnitXPMax('player'))
-        self.xpBar:SetValue(UnitXP('player'))
-        self.xpBar:SetSize(self.xpText:GetStringWidth(), barHeight)
-        self.xpBar:ClearAllPoints()
-        self.xpBar:SetPoint('BOTTOMLEFT', self.xpFrame, 'BOTTOMLEFT', iconSize + 5, barYOffset)
-
-        self.xpBarBg:SetAllPoints()
-        self.xpBarBg:SetColorTexture(db.color.inactive.r, db.color.inactive.g, db.color.inactive.b, db.color.inactive.a)
-        self.currencyFrame:SetSize(iconSize + self.xpText:GetStringWidth() + 5, xb:GetHeight())
+    if db.modules.currency.showOnlyModuleIcon then
+        -- Show only the module icon
+        local icon = xb.constants.mediaPath .. 'datatexts\\garres'
+        self.moduleIcon:SetTexture(icon)
+        self.moduleIcon:SetSize(iconSize, iconSize)
+        self.moduleIcon:ClearAllPoints()
+        self.moduleIcon:SetPoint('RIGHT')
+        local mr, mg, mb = xb:GetColor('normal')
+        self.moduleIcon:SetVertexColor(mr, mg, mb, 1)
+        self.moduleIconFrame:SetSize(iconSize, xb:GetHeight())
+        self.moduleIconFrame:ClearAllPoints()
+        self.moduleIconFrame:SetPoint('RIGHT', self.currencyFrame, 'RIGHT', 0, 0)
+        self.moduleIconFrame:Show()
+        self.currencyFrame:SetSize(iconSize, xb:GetHeight())
         self:SendMessage('XIVBar_CurrencyFrameUpdated', self.currencyFrame:IsVisible(), self.currencyFrame:GetWidth())
-        self.xpFrame:SetAllPoints()
-        self.xpFrame:Show()
-    elseif not compat.isClassicOrTBC and not compat.isForever then
-        -- Check if 'icon only' mode is enabled
-        if db.modules.currency.showOnlyModuleIcon then
-            -- Show only the module icon
-            local icon = xb.constants.mediaPath .. 'datatexts\\garres'
-            self.moduleIcon:SetTexture(icon)
-            self.moduleIcon:SetSize(iconSize, iconSize)
-            self.moduleIcon:ClearAllPoints()
-            self.moduleIcon:SetPoint('RIGHT')
-            local mr, mg, mb = xb:GetColor('normal')
-            self.moduleIcon:SetVertexColor(mr, mg, mb, 1)
-            self.moduleIconFrame:SetSize(iconSize, xb:GetHeight())
-            self.moduleIconFrame:ClearAllPoints()
-            self.moduleIconFrame:SetPoint('RIGHT', self.currencyFrame, 'RIGHT', 0, 0)
-            self.moduleIconFrame:Show()
-            self.currencyFrame:SetSize(iconSize, xb:GetHeight())
-            self:SendMessage('XIVBar_CurrencyFrameUpdated', self.currencyFrame:IsVisible(), self.currencyFrame:GetWidth())
-        else
-            local iconsWidth = 0
-            local buttonIndex = 1
-            local maxCurrencies = db.modules.currency.numCurrenciesOnBar or 3
-            if ShouldUseSelectedCurrencies() then
-                local currenciesToDisplay =
-                    self:GetBarCurrenciesForDisplay(maxCurrencies)
-                for _, currencyId in ipairs(currenciesToDisplay) do
-                    local width = self:StyleCurrencyFrame(currencyId, nil,
-                                                         buttonIndex)
-                    if width > 0 then
-                        iconsWidth = iconsWidth + width
-                        self.curButtons[buttonIndex]:ClearAllPoints()
-                        if buttonIndex == 1 then
-                            self.curButtons[1]:SetPoint('RIGHT')
-                        elseif buttonIndex == 2 then
-                            self.curButtons[2]:SetPoint('RIGHT', self.curButtons[1], 'LEFT', -5, 0)
-                        elseif buttonIndex == 3 then
-                            self.curButtons[3]:SetPoint('RIGHT', self.curButtons[2], 'LEFT', -5, 0)
-                        end
-                        buttonIndex = buttonIndex + 1
+    else
+        local iconsWidth = 0
+        local buttonIndex = 1
+        local maxCurrencies = db.modules.currency.numCurrenciesOnBar or 3
+        if ShouldUseSelectedCurrencies() then
+            local currenciesToDisplay =
+                self:GetBarCurrenciesForDisplay(maxCurrencies)
+            for _, currencyId in ipairs(currenciesToDisplay) do
+                local width = self:StyleCurrencyFrame(currencyId, nil,
+                                                     buttonIndex)
+                if width > 0 then
+                    iconsWidth = iconsWidth + width
+                    self.curButtons[buttonIndex]:ClearAllPoints()
+                    if buttonIndex == 1 then
+                        self.curButtons[1]:SetPoint('RIGHT')
+                    elseif buttonIndex == 2 then
+                        self.curButtons[2]:SetPoint('RIGHT', self.curButtons[1], 'LEFT', -5, 0)
+                    elseif buttonIndex == 3 then
+                        self.curButtons[3]:SetPoint('RIGHT', self.curButtons[2], 'LEFT', -5, 0)
                     end
+                    buttonIndex = buttonIndex + 1
                 end
-            elseif GetNumWatchedTokens and type(GetNumWatchedTokens) == "function" then
-                for i = 1, GetNumWatchedTokens() do
-                    local name, count, _, currencyID = GetBackpackCurrencyInfo(i)
-                    if name then
-                        iconsWidth = iconsWidth + self:StyleCurrencyFrame(currencyID, count, i)
-                        self.curButtons[i]:ClearAllPoints()
-                        if i == 1 then
-                            self.curButtons[1]:SetPoint('RIGHT')
-                        elseif i == 2 then
-                            self.curButtons[2]:SetPoint('RIGHT', self.curButtons[1], 'LEFT', -5, 0)
-                        elseif i == 3 then
-                            self.curButtons[3]:SetPoint('RIGHT', self.curButtons[2], 'LEFT', -5, 0)
-                        end
+            end
+        elseif GetNumWatchedTokens and type(GetNumWatchedTokens) == "function" then
+            for i = 1, GetNumWatchedTokens() do
+                local name, count, _, currencyID = GetBackpackCurrencyInfo(i)
+                if name then
+                    iconsWidth = iconsWidth + self:StyleCurrencyFrame(currencyID, count, i)
+                    self.curButtons[i]:ClearAllPoints()
+                    if i == 1 then
+                        self.curButtons[1]:SetPoint('RIGHT')
+                    elseif i == 2 then
+                        self.curButtons[2]:SetPoint('RIGHT', self.curButtons[1], 'LEFT', -5, 0)
+                    elseif i == 3 then
+                        self.curButtons[3]:SetPoint('RIGHT', self.curButtons[2], 'LEFT', -5, 0)
                     end
                 end
             end
-            self.currencyFrame:SetSize(iconsWidth, xb:GetHeight())
-            self:SendMessage('XIVBar_CurrencyFrameUpdated', self.currencyFrame:IsVisible(), self.currencyFrame:GetWidth())
         end
-        -- Hide XP frame explicitly when XP is locked or not shown
-        self.xpFrame:Hide()
+        self.currencyFrame:SetSize(iconsWidth, xb:GetHeight())
+        self:SendMessage('XIVBar_CurrencyFrameUpdated', self.currencyFrame:IsVisible(), self.currencyFrame:GetWidth())
     end
 
     if xb:ApplyModuleFreePlacement('currency', self.currencyFrame) then
@@ -444,13 +390,6 @@ function CurrencyModule:CreateFrames()
         self.curButtons[i]:Hide()
     end
 
-    self.xpFrame = self.xpFrame or CreateFrame("BUTTON", nil, self.currencyFrame)
-    self.xpIcon = self.xpIcon or self.xpFrame:CreateTexture(nil, 'OVERLAY')
-    self.xpText = self.xpText or self.xpFrame:CreateFontString(nil, 'OVERLAY')
-    self.xpBar = self.xpBar or CreateFrame('STATUSBAR', nil, self.xpFrame)
-    self.xpBarBg = self.xpBarBg or self.xpBar:CreateTexture(nil, 'BACKGROUND')
-    self.xpFrame:Hide()
-
     -- Module icon frame for 'icon only' mode
     self.moduleIconFrame = self.moduleIconFrame or CreateFrame("BUTTON", nil, self.currencyFrame)
     self.moduleIcon = self.moduleIcon or self.moduleIconFrame:CreateTexture(nil, 'OVERLAY')
@@ -493,8 +432,6 @@ function CurrencyModule:RegisterFrameEvents()
         end)
     end
     self:RegisterEvent('CURRENCY_DISPLAY_UPDATE', 'OnCurrencyDisplayUpdate')
-    self:RegisterEvent('PLAYER_XP_UPDATE', 'XpUpdate')
-    self:RegisterEvent('PLAYER_LEVEL_UP', 'XpUpdate')
     if _G.BackpackTokenFrame_Update then
         self:SecureHook('BackpackTokenFrame_Update', 'Refresh')
     end
@@ -551,26 +488,6 @@ function CurrencyModule:RegisterFrameEvents()
         end
     end)
 
-    self.xpFrame:SetScript('OnEnter', function()
-        if InCombatLockdown() then
-            return;
-        end
-        self.xpText:SetTextColor(unpack(xb:HoverColors()))
-        if xb.db.profile.modules.currency.showTooltip then
-            self:ShowTooltip()
-        end
-    end)
-
-    self.xpFrame:SetScript('OnLeave', function()
-        if InCombatLockdown() then
-            return;
-        end
-        self.xpText:SetTextColor(xb:GetColor('normal'))
-        if xb.db.profile.modules.currency.showTooltip then
-            GameTooltip:Hide()
-        end
-    end)
-
     self:RegisterMessage('XIVBar_FrameHide', function(_, name)
         if name == 'tradeskillFrame' then
             self:Refresh()
@@ -600,63 +517,6 @@ function CurrencyModule:OnCurrencyDisplayUpdate()
     self:Refresh()
 end
 
-function CurrencyModule:ExperienceGains()
-    local curXp = UnitXP('player')
-    local maxXp = UnitXPMax('player')
-
-    self.oldXp = self.oldXp or curXp
-    self.lastXp = self.lastXp or 0
-    self.killsRemaining = self.killsRemaining or 0
-
-    if curXp < self.oldXp then
-        if self.lastXp > 0 then
-            self.killsRemaining = maxXp / self.lastXp
-        else
-            self.killsRemaining = 0
-        end
-        self.oldXp = curXp
-        self.xpGained = 0
-        return self.xpGained, curXp, maxXp, self.killsRemaining
-    end
-
-    self.xpGained = curXp - self.oldXp
-    if self.xpGained > 0 then
-        self.killsRemaining = (maxXp - curXp) / self.xpGained
-        self.lastXp = self.xpGained
-    end
-
-    self.oldXp = curXp
-
-    return self.xpGained, curXp, maxXp, self.killsRemaining
-end
-
-function CurrencyModule:ScheduleXpRefresh(attempt)
-    local retryAttempt = attempt or 1
-    local maxXp = UnitXPMax('player') or 0
-
-    if maxXp > 0 or retryAttempt >= 10 then
-        self:Refresh()
-        return
-    end
-
-    C_Timer.After(0.1, function()
-        if self and self:IsEnabled() then
-            self:ScheduleXpRefresh(retryAttempt + 1)
-        end
-    end)
-end
-
-function CurrencyModule:XpUpdate(event)
-    self:ExperienceGains()
-
-    if event == 'PLAYER_LEVEL_UP' then
-        self:ScheduleXpRefresh()
-        return
-    end
-
-    self:Refresh()
-end
-
 function CurrencyModule:ShowTooltip()
     if not xb.db.profile.modules.currency.showTooltip then
         return
@@ -670,144 +530,115 @@ function CurrencyModule:ShowTooltip()
 
     GameTooltip:SetOwner(self.currencyFrame, 'ANCHOR_' .. xb.miniTextPosition)
 
-    local maxLevel = GetMaxLevel()
-    local effectiveMaxLevel = (_G.GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion()) or maxLevel
-    local xpLocked = IsXPUserDisabled() or (UnitXPMax('player') or 0) <= 0
+    GameTooltip:AddLine("|cFFFFFFFF[|r" .. CURRENCY .. "|cFFFFFFFF]|r", r, g, b)
+    GameTooltip:AddLine(" ")
 
-    if xb.constants.playerLevel < effectiveMaxLevel and xb.db.profile.modules.currency.showXPbar and not xpLocked then
-        GameTooltip:AddLine("|cFFFFFFFF[|r" .. POWER_TYPE_EXPERIENCE .. "|cFFFFFFFF]|r", r, g, b)
-        GameTooltip:AddLine(" ")
+    -- Display selected currencies grouped by categories
+    local selectedCurrencies = xb.db.profile.modules.currency.selectedCurrencies
+    local showAllOnShift = xb.db.profile.modules.currency.showMoreCurrenciesOnShift
+    local shiftIsDown = IsShiftKeyDown()
+    local showAllCurrencies = showAllOnShift and shiftIsDown
+    local maxCurrencies = xb.db.profile.modules.currency.maxCurrenciesTooltipShift or 30
+    local currencyCount = 0
 
-        local curXp = UnitXP('player')
-        local maxXp = UnitXPMax('player')
-        local rested = GetXPExhaustion()
-        GameTooltip:AddDoubleLine(XP .. ':',
-            string.format('%d / %d (%d%%)', curXp, maxXp, floor((curXp / maxXp) * 100)), r, g, b, 1, 1, 1)
-        GameTooltip:AddDoubleLine(L["REMAINING"] .. ':',
-            string.format('%d (%d%%)', (maxXp - curXp), floor(((maxXp - curXp) / maxXp) * 100)), r, g, b, 1, 1, 1)
-        if self.killsRemaining then
-            GameTooltip:AddDoubleLine(L["KILLS_TO_LEVEL"] .. ':',
-                '~' .. string.format('%d', math.ceil(self.killsRemaining)), r, g, b, 1, 1, 1)
+    if #selectedCurrencies > 0 then
+        -- Create a set to quickly check if a currency is selected
+        local selectedSet = {}
+        for _, currencyId in ipairs(selectedCurrencies) do
+            selectedSet[currencyId] = true
         end
-        if self.lastXp then
-            GameTooltip:AddDoubleLine(L["LAST_XP_GAIN"] .. ':',
-                string.format('%d', self.lastXp), r, g, b, 1, 1, 1)
-        end
-        if rested then
-            GameTooltip:AddDoubleLine(L["RESTED"] .. ':',
-                string.format('+%d (%d%%)', rested, floor((rested / maxXp) * 100)), r, g, b, 1, 1, 1)
-        end
-    else
-        GameTooltip:AddLine("|cFFFFFFFF[|r" .. CURRENCY .. "|cFFFFFFFF]|r", r, g, b)
-        GameTooltip:AddLine(" ")
 
-        -- Display selected currencies grouped by categories
-        local selectedCurrencies = xb.db.profile.modules.currency.selectedCurrencies
-        local showAllOnShift = xb.db.profile.modules.currency.showMoreCurrenciesOnShift
-        local shiftIsDown = IsShiftKeyDown()
-        local showAllCurrencies = showAllOnShift and shiftIsDown
-        local maxCurrencies = xb.db.profile.modules.currency.maxCurrenciesTooltipShift or 30
-        local currencyCount = 0
+        -- Get currencies by expansion for ordering
+        local expansionCurrencies = self:GetCurrenciesByExpansion()
 
-        if #selectedCurrencies > 0 then
-            -- Create a set to quickly check if a currency is selected
-            local selectedSet = {}
-            for _, currencyId in ipairs(selectedCurrencies) do
-                selectedSet[currencyId] = true
+        for _, expansionData in ipairs(expansionCurrencies) do
+            -- Stop if we reached the limit (only when showing all currencies)
+            if showAllCurrencies and currencyCount >= maxCurrencies then
+                break
             end
 
-            -- Get currencies by expansion for ordering
-            local expansionCurrencies = self:GetCurrenciesByExpansion()
+            local hasCurrencyInCategory = false
+            local currenciesToShow = {}
 
-            for _, expansionData in ipairs(expansionCurrencies) do
-                -- Stop if we reached the limit (only when showing all currencies)
-                if showAllCurrencies and currencyCount >= maxCurrencies then
-                    break
-                end
-
-                local hasCurrencyInCategory = false
-                local currenciesToShow = {}
-
-                -- Check if this category has selected currencies (or show more if Shift is held)
-                for _, currencyInfo in ipairs(expansionData.currencies) do
-                    if showAllCurrencies then
-                        -- When showing all, respect the limit
-                        if currencyCount + #currenciesToShow < maxCurrencies then
-                            hasCurrencyInCategory = true
-                            table.insert(currenciesToShow, currencyInfo)
-                        end
-                    elseif selectedSet[currencyInfo.id] then
+            -- Check if this category has selected currencies (or show more if Shift is held)
+            for _, currencyInfo in ipairs(expansionData.currencies) do
+                if showAllCurrencies then
+                    -- When showing all, respect the limit
+                    if currencyCount + #currenciesToShow < maxCurrencies then
                         hasCurrencyInCategory = true
                         table.insert(currenciesToShow, currencyInfo)
                     end
-                end
-
-                -- Display header (except Legacy) and currencies
-                if hasCurrencyInCategory then
-                    -- Add golden header except if it's Legacy
-                    if expansionData.header ~= "Legacy" then
-                        GameTooltip:AddLine('-- ' .. expansionData.header .. ' --', 1, 0.82, 0)  -- Golden color
-                    end
-
-                    -- Display currencies from this category
-                    for _, currencyInfo in ipairs(currenciesToShow) do
-                        local curInfo = C_CurrencyInfo.GetCurrencyInfoFromLink(currencyInfo.id)
-                        if curInfo then
-                            local iconString = string.format("|T%s:16:16:0:0|t ", curInfo.iconFileID or "")
-                            local quantityText = tostring(curInfo.quantity)
-                            local isAtMax = false
-
-                            -- Check if currency has a max quantity (like Valorstones with 2000 cap)
-                            if curInfo.maxQuantity and curInfo.maxQuantity > 0 then
-                                -- Check if at max capacity (seasonal or possession cap)
-                                if curInfo.useTotalEarnedForMaxQty and curInfo.totalEarned then
-                                    -- For seasonal currencies: check totalEarned against max
-                                    if curInfo.totalEarned >= curInfo.maxQuantity then
-                                        isAtMax = true
-                                    end
-                                else
-                                    -- For possession cap currencies
-                                    if curInfo.quantity >= curInfo.maxQuantity then
-                                        isAtMax = true
-                                    end
-                                end
-
-                                -- For currencies with weekly or total caps
-                                if curInfo.useTotalEarnedForMaxQty and curInfo.totalEarned then
-                                    -- Show: quantity (earned/max)
-                                    quantityText = string.format('%d (%d/%d)', curInfo.quantity, curInfo.totalEarned, curInfo.maxQuantity)
-                                else
-                                    -- Show: quantity/max
-                                    quantityText = string.format('%d/%d', curInfo.quantity, curInfo.maxQuantity)
-                                end
-                            end
-
-                            -- Use red color if at max, otherwise white
-                            local qtyR, qtyG, qtyB = 1, 1, 1
-                            if isAtMax then
-                                qtyR, qtyG, qtyB = 1, 0, 0  -- Red
-                            end
-
-                            GameTooltip:AddDoubleLine(iconString .. curInfo.name, quantityText, r, g, b, qtyR, qtyG, qtyB)
-                            currencyCount = currencyCount + 1
-                        end
-                    end
-
-                    -- Add space between categories (except after Legacy if no header)
-                    if expansionData.header ~= "Legacy" then
-                        GameTooltip:AddLine(" ")
-                    end
+                elseif selectedSet[currencyInfo.id] then
+                    hasCurrencyInCategory = true
+                    table.insert(currenciesToShow, currencyInfo)
                 end
             end
-        else
-            local qtyR, qtyG, qtyB = 1, 1, 1
-            GameTooltip:AddLine('No currencies selected in the module settings.', qtyR, qtyG, qtyB)
-            GameTooltip:AddLine(" ")
-        end
 
-        GameTooltip:AddDoubleLine('<' .. L["LEFT_CLICK"] .. '>', BINDING_NAME_TOGGLECURRENCY, r, g, b, 1, 1, 1)
-        GameTooltip:AddDoubleLine('<' .. L["RIGHT_CLICK"] .. '>', L["OPEN_XIV_CURRENCY_OPTIONS"], r, g, b, 1, 1, 1)
+            -- Display header (except Legacy) and currencies
+            if hasCurrencyInCategory then
+                -- Add golden header except if it's Legacy
+                if expansionData.header ~= "Legacy" then
+                    GameTooltip:AddLine('-- ' .. expansionData.header .. ' --', 1, 0.82, 0)  -- Golden color
+                end
+
+                -- Display currencies from this category
+                for _, currencyInfo in ipairs(currenciesToShow) do
+                    local curInfo = C_CurrencyInfo.GetCurrencyInfoFromLink(currencyInfo.id)
+                    if curInfo then
+                        local iconString = string.format("|T%s:16:16:0:0|t ", curInfo.iconFileID or "")
+                        local quantityText = tostring(curInfo.quantity)
+                        local isAtMax = false
+
+                        -- Check if currency has a max quantity (like Valorstones with 2000 cap)
+                        if curInfo.maxQuantity and curInfo.maxQuantity > 0 then
+                            -- Check if at max capacity (seasonal or possession cap)
+                            if curInfo.useTotalEarnedForMaxQty and curInfo.totalEarned then
+                                -- For seasonal currencies: check totalEarned against max
+                                if curInfo.totalEarned >= curInfo.maxQuantity then
+                                    isAtMax = true
+                                end
+                            else
+                                -- For possession cap currencies
+                                if curInfo.quantity >= curInfo.maxQuantity then
+                                    isAtMax = true
+                                end
+                            end
+
+                            -- For currencies with weekly or total caps
+                            if curInfo.useTotalEarnedForMaxQty and curInfo.totalEarned then
+                                -- Show: quantity (earned/max)
+                                quantityText = string.format('%d (%d/%d)', curInfo.quantity, curInfo.totalEarned, curInfo.maxQuantity)
+                            else
+                                -- Show: quantity/max
+                                quantityText = string.format('%d/%d', curInfo.quantity, curInfo.maxQuantity)
+                            end
+                        end
+
+                        -- Use red color if at max, otherwise white
+                        local qtyR, qtyG, qtyB = 1, 1, 1
+                        if isAtMax then
+                            qtyR, qtyG, qtyB = 1, 0, 0  -- Red
+                        end
+
+                        GameTooltip:AddDoubleLine(iconString .. curInfo.name, quantityText, r, g, b, qtyR, qtyG, qtyB)
+                        currencyCount = currencyCount + 1
+                    end
+                end
+
+                -- Add space between categories (except after Legacy if no header)
+                if expansionData.header ~= "Legacy" then
+                    GameTooltip:AddLine(" ")
+                end
+            end
+        end
+    else
+        local qtyR, qtyG, qtyB = 1, 1, 1
+        GameTooltip:AddLine('No currencies selected in the module settings.', qtyR, qtyG, qtyB)
+        GameTooltip:AddLine(" ")
     end
+
+    GameTooltip:AddDoubleLine('<' .. L["LEFT_CLICK"] .. '>', BINDING_NAME_TOGGLECURRENCY, r, g, b, 1, 1, 1)
+    GameTooltip:AddDoubleLine('<' .. L["RIGHT_CLICK"] .. '>', L["OPEN_XIV_CURRENCY_OPTIONS"], r, g, b, 1, 1, 1)
 
     GameTooltip:Show()
 end
@@ -869,8 +700,6 @@ end
 function CurrencyModule:GetDefaultOptions()
     return 'currency', {
         enabled = true,
-        showXPbar = true,
-        xpBarCC = false,
         showTooltip = true,
         textOnRight = true,
         showOnlyModuleIcon = false,
@@ -901,33 +730,6 @@ function CurrencyModule:GetConfig()
                 end
             end,
             width = "full"
-        },
-        showXPbar = {
-            name = L["SHOW_XP_BAR_BELOW_MAX_LEVEL"],
-            order = 1,
-            type = "toggle",
-            get = function()
-                return xb.db.profile.modules.currency.showXPbar;
-            end,
-            set = function(_, val)
-                xb.db.profile.modules.currency.showXPbar = val;
-                self:Refresh();
-            end
-        },
-        xpBarCC = {
-            name = L["CLASS_COLORS_XP_BAR"],
-            order = 2,
-            type = "toggle",
-            get = function()
-                return xb.db.profile.modules.currency.xpBarCC;
-            end,
-            set = function(_, val)
-                xb.db.profile.modules.currency.xpBarCC = val;
-                self:Refresh();
-            end,
-            disabled = function()
-                return not xb.db.profile.modules.currency.showXPbar
-            end
         },
         showTooltip = {
             name = L["SHOW_TOOLTIPS"],
@@ -1104,7 +906,14 @@ function CurrencyModule:GetConfig()
         self:BuildCurrencySelectionArgs()
     end
 
-    return {name = self:GetName(), type = "group", args = args}
+    return {
+        name = self:GetName(),
+        type = "group",
+        hidden = function()
+            return not self:IsFeatureAvailable()
+        end,
+        args = args
+    }
 end
 
 -- Rebuilds the currency selection toggles in the config panel.

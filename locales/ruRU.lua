@@ -215,7 +215,6 @@ L["HIDE_CHAR_UNDER_THRESHOLD"] = "Скрывать персонажей ниже
 L["HIDE_CHAR_UNDER_THRESHOLD_AMOUNT"] = "Порог"
 
 -- Currency
-L["SHOW_XP_BAR_BELOW_MAX_LEVEL"] = "Показывать панель опыта ниже макс. уровня"
 L["CLASS_COLORS_XP_BAR"] = "Цвет класса для панели опыта"
 L["SHOW_TOOLTIPS"] = "Показывать подсказки"
 L["TEXT_ON_RIGHT"] = "Текст справа"

@@ -618,7 +618,7 @@ function TravelModule:RegisterFrameEvents()
     self.portButton.portFunction = self.portButton.portFunction or function()
         if TravelModule.portPopup:IsVisible() then
             xb:HidePopup(TravelModule.portPopup)
-            self:ShowTooltip()
+            self:ShowTooltip(self.portButton)
         else
             TravelModule:CreatePortPopup()
             xb:ShowPopup(TravelModule.portPopup)
@@ -639,10 +639,10 @@ function TravelModule:RegisterFrameEvents()
 
     -- Create unified hover/leave handlers to avoid duplication
     local function createHoverHandler(colorFunc, showTooltip)
-        return function()
+        return function(frame)
             colorFunc()
             if not InCombatLockdown() and showTooltip then
-                self:ShowTooltip()
+                self:ShowTooltip(frame)
             end
         end
     end
@@ -868,6 +868,61 @@ function TravelModule:GetRemainingCooldown(id, isSpell)
         return math.max(0, startTime + duration - GetTime())
     end
     return 0
+end
+
+-- Classic/MoP track the hearth on spell 8690. C_Container.GetItemCooldown(6948)
+-- is MayReturnNothing and stays at 0,0 when the default stone is not in bags.
+local HEARTH_SPELL_ID = 8690
+local HEARTH_ITEM_ID = 6948
+
+local function RemainingFromStart(startTime, duration, ignoreGcd)
+    if not IsPlainNumber(startTime) or not IsPlainNumber(duration) then
+        return 0
+    end
+    if ignoreGcd and duration <= 2 then
+        return 0
+    end
+    if duration > 0 then
+        return math.max(0, startTime + duration - GetTime())
+    end
+    return 0
+end
+
+function TravelModule:GetHearthCooldownRemaining()
+    local itemID = HEARTH_ITEM_ID
+    if C_Container and C_Container.PlayerHasHearthstone then
+        local owned = C_Container.PlayerHasHearthstone()
+        if owned and owned ~= 0 then
+            itemID = owned
+        end
+    end
+
+    local itemStart, itemDuration
+    if GetItemCooldown then
+        itemStart, itemDuration = GetItemCooldown(itemID)
+    elseif _G.GetItemCooldown then
+        itemStart, itemDuration = _G.GetItemCooldown(itemID)
+    end
+
+    local spellStart, spellDuration
+    if GetSpellCooldown then
+        local info, extra = GetSpellCooldown(HEARTH_SPELL_ID)
+        if type(info) == "table" then
+            spellStart = info.startTime
+            spellDuration = info.duration
+        else
+            spellStart, spellDuration = info, extra
+        end
+    elseif _G.GetSpellCooldown then
+        spellStart, spellDuration = _G.GetSpellCooldown(HEARTH_SPELL_ID)
+    end
+
+    local itemRemaining = RemainingFromStart(itemStart, itemDuration, false)
+    local spellRemaining = RemainingFromStart(spellStart, spellDuration, true)
+    if itemRemaining > spellRemaining then
+        return itemRemaining
+    end
+    return spellRemaining
 end
 
 function TravelModule:GetTransportName(id)
@@ -2673,22 +2728,27 @@ function TravelModule:Refresh()
 end
 
 -- Optimized tooltip display using utility functions
-function TravelModule:ShowTooltip()
+function TravelModule:ShowTooltip(owner)
     if not self.portPopup:IsVisible() then
         if not xb:ShouldShowTooltip() then
             GameTooltip:Hide()
             return
         end
-        GameTooltip:SetOwner(self.portButton, 'ANCHOR_' .. xb.miniTextPosition)
+        if not owner or not owner:IsShown() then
+            if self.hearthButton and self.hearthButton:IsShown() then
+                owner = self.hearthButton
+            else
+                owner = self.portButton
+            end
+        end
+        if not owner then return end
+        GameTooltip:SetOwner(owner, 'ANCHOR_' .. xb.miniTextPosition)
         GameTooltip:ClearLines()
         local r, g, b, _ = unpack(xb:HoverColors())
         GameTooltip:AddLine("|cFFFFFFFF[|r" .. L["TRAVEL_COOLDOWNS"] .. "|cFFFFFFFF]|r", r, g, b)
         GameTooltip:AddLine(" ")
 
-        -- Show hearthstone cooldown using utility function
-        local hearthstoneId = 6948 -- Regular Hearthstone ID
-        local hearthCooldown = self:GetRemainingCooldown(hearthstoneId, false)
-        local hearthCdString = self:FormatCooldown(hearthCooldown)
+        local hearthCdString = self:FormatCooldown(self:GetHearthCooldownRemaining())
 
         if(not xb.db.profile.hideAdditionalTooltipText) then
             GameTooltip:AddDoubleLine(L["HEARTHSTONE"] .. " |cffffffff(" .. GetBindLocation() .. ")|r", hearthCdString, r, g, b, 1, 1, 1)
@@ -2733,8 +2793,8 @@ function TravelModule:ShowTooltip()
         -- Update the tooltip every second
         if not self.tooltipTimer then
             self.tooltipTimer = C_Timer.NewTicker(1, function()
-                if GameTooltip:IsOwned(self.portButton) then
-                    self:ShowTooltip()
+                if GameTooltip:IsOwned(owner) then
+                    self:ShowTooltip(owner)
                 else
                     if self.tooltipTimer then
                         self.tooltipTimer:Cancel()

@@ -214,7 +214,6 @@ L["HIDE_CHAR_UNDER_THRESHOLD"] = "Masquer les personnages sous le seuil"
 L["HIDE_CHAR_UNDER_THRESHOLD_AMOUNT"] = "Seuil"
 
 -- Currency
-L["SHOW_XP_BAR_BELOW_MAX_LEVEL"] = "Montrer la barre d'XP quand le niveau max n'est pas atteint"
 L["CLASS_COLORS_XP_BAR"] = "Utiliser la couleur de classe pour la barre d'XP"
 L["SHOW_TOOLTIPS"] = "Montrer les bulles"
 L["TEXT_ON_RIGHT"] = "Texte à droite"
