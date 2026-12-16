@@ -214,7 +214,6 @@ L["HIDE_CHAR_UNDER_THRESHOLD"] = "Charaktere unter Schwelle ausblenden"
 L["HIDE_CHAR_UNDER_THRESHOLD_AMOUNT"] = "Schwellenwert"
 
 -- Currency
-L["SHOW_XP_BAR_BELOW_MAX_LEVEL"] = "Erfahrungsleiste unter Levelcap anzeigen"
 L["CLASS_COLORS_XP_BAR"] = "Klassenfarbe für Erfahrungsleiste benutzen"
 L["SHOW_TOOLTIPS"] = "Tooltips anzeigen"
 L["TEXT_ON_RIGHT"] = "Text auf der rechten Seite"

@@ -33,6 +33,50 @@ XIVBar.constants = {
 
 XIVBar.LSM = LibStub('LibSharedMedia-3.0');
 
+-- Saved profiles store only keys that differ from the defaults. A missing
+-- showXPbar or enabled value means it was left on. rawget avoids writing into
+-- AceDB's shared defaults table.
+function XIVBar:MigrateExperienceModule()
+    local sv = _G.XIVBarDB
+    if type(sv) ~= "table" or type(sv.profiles) ~= "table" then
+        return
+    end
+
+    for _, profile in pairs(sv.profiles) do
+        if type(profile) == "table" then
+            local modules = rawget(profile, "modules")
+            if type(modules) ~= "table" then
+                modules = {}
+                rawset(profile, "modules", modules)
+            end
+
+            local experience = rawget(modules, "experience")
+            if type(experience) ~= "table" then
+                experience = {}
+                rawset(modules, "experience", experience)
+            end
+
+            if experience.splitMigrated ~= true then
+                local currency = rawget(modules, "currency")
+                local enable = true
+                if type(currency) == "table" then
+                    if currency.enabled == false or currency.showXPbar == false then
+                        enable = false
+                    end
+                    if currency.xpBarCC == true then
+                        experience.xpBarCC = true
+                    end
+                    if currency.showTooltip == false then
+                        experience.showTooltip = false
+                    end
+                end
+                experience.enabled = enable
+                experience.splitMigrated = true
+            end
+        end
+    end
+end
+
 function XIVBar:OnInitialize()
     -- Capture before AceDB creates a profile for a brand-new install.
     local sv = _G.XIVBarDB
@@ -53,6 +97,11 @@ function XIVBar:OnInitialize()
     -- Module defaults are appended in SetupOptions; re-register so AceDB copies them
     -- into already-initialized sections and strips them correctly on logout.
     self.db:RegisterDefaults(self.defaults)
+    self.db.RegisterCallback(self, "OnProfileReset", "MigrateExperienceModule")
+    self.db.RegisterCallback(self, "OnProfileChanged", "MigrateExperienceModule")
+    self.db.RegisterCallback(self, "OnProfileCopied", "MigrateExperienceModule")
+    self.db.RegisterCallback(self, "OnNewProfile", "MigrateExperienceModule")
+    self:MigrateExperienceModule()
 
     self.timerRefresh = false
 

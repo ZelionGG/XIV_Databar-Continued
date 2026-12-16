@@ -3,6 +3,7 @@
   <Script file="clock.lua" />
   <Script file="armor.lua" />
   <Script file="currency.lua" />
+  <Script file="experience.lua" />
   <Script file="gold.lua" />
   <Script file="tradeskill.lua" />
   <Script file="mastervolume.lua" />

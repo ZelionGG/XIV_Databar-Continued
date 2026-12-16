@@ -214,7 +214,6 @@ L["SESSION_TOTAL"] = "汇总"
 -- TODO: L["HIDE_CHAR_UNDER_THRESHOLD_AMOUNT"] = "Threshold"
 
 -- Currency
-L["SHOW_XP_BAR_BELOW_MAX_LEVEL"] = "未满级时显示经验条"
 L["CLASS_COLORS_XP_BAR"] = "经验条使用职业颜色"
 L["SHOW_TOOLTIPS"] = "显示提示"
 L["TEXT_ON_RIGHT"] = "文字在右侧"

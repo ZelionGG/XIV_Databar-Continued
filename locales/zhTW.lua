@@ -214,7 +214,6 @@ L["GOLD_ROUNDED_VALUES"] = "只顯示金的部分"
 -- TODO: L["HIDE_CHAR_UNDER_THRESHOLD_AMOUNT"] = "Threshold"
 
 -- Currency
-L["SHOW_XP_BAR_BELOW_MAX_LEVEL"] = "未滿等時顯示經驗條"
 L["CLASS_COLORS_XP_BAR"] = "使用職業顏色"
 L["SHOW_TOOLTIPS"] = "顯示滑鼠提示"
 L["TEXT_ON_RIGHT"] = "文字在右側"
