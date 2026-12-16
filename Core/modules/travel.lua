@@ -618,7 +618,7 @@ function TravelModule:RegisterFrameEvents()
     self.portButton.portFunction = self.portButton.portFunction or function()
         if TravelModule.portPopup:IsVisible() then
             xb:HidePopup(TravelModule.portPopup)
-            self:ShowTooltip()
+            self:ShowTooltip(self.portButton)
         else
             TravelModule:CreatePortPopup()
             xb:ShowPopup(TravelModule.portPopup)
@@ -639,10 +639,10 @@ function TravelModule:RegisterFrameEvents()
 
     -- Create unified hover/leave handlers to avoid duplication
     local function createHoverHandler(colorFunc, showTooltip)
-        return function()
+        return function(frame)
             colorFunc()
             if not InCombatLockdown() and showTooltip then
-                self:ShowTooltip()
+                self:ShowTooltip(frame)
             end
         end
     end
@@ -2728,13 +2728,21 @@ function TravelModule:Refresh()
 end
 
 -- Optimized tooltip display using utility functions
-function TravelModule:ShowTooltip()
+function TravelModule:ShowTooltip(owner)
     if not self.portPopup:IsVisible() then
         if not xb:ShouldShowTooltip() then
             GameTooltip:Hide()
             return
         end
-        GameTooltip:SetOwner(self.portButton, 'ANCHOR_' .. xb.miniTextPosition)
+        if not owner or not owner:IsShown() then
+            if self.hearthButton and self.hearthButton:IsShown() then
+                owner = self.hearthButton
+            else
+                owner = self.portButton
+            end
+        end
+        if not owner then return end
+        GameTooltip:SetOwner(owner, 'ANCHOR_' .. xb.miniTextPosition)
         GameTooltip:ClearLines()
         local r, g, b, _ = unpack(xb:HoverColors())
         GameTooltip:AddLine("|cFFFFFFFF[|r" .. L["TRAVEL_COOLDOWNS"] .. "|cFFFFFFFF]|r", r, g, b)
@@ -2785,8 +2793,8 @@ function TravelModule:ShowTooltip()
         -- Update the tooltip every second
         if not self.tooltipTimer then
             self.tooltipTimer = C_Timer.NewTicker(1, function()
-                if GameTooltip:IsOwned(self.portButton) then
-                    self:ShowTooltip()
+                if GameTooltip:IsOwned(owner) then
+                    self:ShowTooltip(owner)
                 else
                     if self.tooltipTimer then
                         self.tooltipTimer:Cancel()
