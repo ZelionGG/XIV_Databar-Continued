@@ -94,4 +94,5 @@
     <Script file='Old/v5/5.10.lua'/>
     <!-- LIVE -->
     <Script file='5.10.1.lua'/>
+    <Script file='5.11.lua'/>
 </Ui>
