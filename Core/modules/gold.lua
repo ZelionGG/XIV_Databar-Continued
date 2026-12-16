@@ -340,7 +340,15 @@ function GoldModule:Refresh()
             self.bagText:SetFont(xb:GetFont(db.text.fontSize))
             self.bagText:SetText('(' .. tostring(freeSpace) .. ')')
         end
+        -- goldButton is protected. SetSize/SetPoint on it wait until combat ends.
+        self:RegisterEvent('PLAYER_REGEN_ENABLED', function()
+            self:UnregisterEvent('PLAYER_REGEN_ENABLED')
+            self:Refresh()
+        end)
+        return
     end
+
+    self:BindBagClick()
 
     local iconSize = db.text.fontSize + db.general.barPadding
     self.goldIcon:SetTexture(xb.constants.mediaPath .. 'datatexts\\gold')
@@ -391,10 +399,25 @@ function GoldModule:Refresh()
 end
 
 function GoldModule:CreateFrames()
-    self.goldButton = self.goldButton or CreateFrame("BUTTON", nil, self.goldFrame)
+    self.goldButton = self.goldButton or CreateFrame("BUTTON", nil, self.goldFrame, "SecureActionButtonTemplate")
     self.goldIcon = self.goldIcon or self.goldButton:CreateTexture(nil, 'OVERLAY')
     self.goldText = self.goldText or self.goldButton:CreateFontString(nil, "OVERLAY")
     self.bagText = self.bagText or self.goldButton:CreateFontString(nil, "OVERLAY")
+end
+
+-- Forward the hardware click to Blizzard's backpack button.
+-- Calling ToggleAllBags() from an addon OnClick taints bag slot ids, and the
+-- next UseContainerItem is blocked.
+function GoldModule:BindBagClick()
+    if InCombatLockdown() or not self.goldButton then
+        return
+    end
+    local backpack = _G.MainMenuBarBackpackButton
+    if not backpack or self.goldButton:GetAttribute("clickbutton") == backpack then
+        return
+    end
+    self.goldButton:SetAttribute("type", "click")
+    self.goldButton:SetAttribute("clickbutton", backpack)
 end
 
 function GoldModule:RequestWowTokenPrice()
@@ -405,7 +428,9 @@ end
 
 function GoldModule:RegisterFrameEvents()
     self.goldButton:EnableMouse(true)
-    self.goldButton:RegisterForClicks("AnyUp")
+    -- AnyDown is required. ActionButtonUseKeyDown defaults to 1, and an addon
+    -- SecureActionButton only runs its action on mouse down in that case.
+    self.goldButton:RegisterForClicks("AnyUp", "AnyDown")
 
     self:RegisterEvent('PLAYER_MONEY')
     self:RegisterEvent('BAG_UPDATE', 'Refresh')
@@ -428,9 +453,7 @@ function GoldModule:RegisterFrameEvents()
         GameTooltip:Hide()
     end)
 
-    self.goldButton:SetScript('OnClick', function()
-        ToggleAllBags()
-    end)
+    self:BindBagClick()
 
     self:RegisterMessage('XIVBar_FrameHide', function(_, name)
         if name == 'travelFrame' then
